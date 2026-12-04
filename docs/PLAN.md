@@ -2,7 +2,12 @@
 
 > Treasury agent for small teams earning HBAR with dollar bills.
 > "It knows what you owe, and when not to act."
-> ETHGlobal Agentic Markets. Targets: Hedera (Smartest DeFi Agent), ENS. Optional: Particle/Bloxchain (verify rules first).
+> ETHGlobal Agentic Markets. Targets (official rules confirmed):
+> - **Hedera — Smartest DeFi Agent** ($4k/2k/1k): ≥1 DeFi action executed on testnet; README incl. decision logic; video ≤5 min. Track explicitly lists "Treasury agent… multisig approves, then executes". Extra: live oracle, guardrails/human approval, HCS audit, multi-agent, x402 data, ERC-8004/HCS-14 identity.
+> - **ENS — Best Integration of AI Agents with ENSv2** ($2k/1.5k/1k/500): names registered + resolving on Sepolia, no hard-coded values, **live demo link required**. Use ENSIP-25/26/28/31, fleet as subtree, hire/fire.
+> - **ParticleCS — Bloxchain** ($1k/500/250): governed Account on Sepolia as fleet manager; allowed + rejected action on-chain; root FEEDBACK.md + feedback form; video 2–4 min.
+> - Skipped: Most Profitable Agent (needs external revenue), Uniswap (needs a real Uniswap integration + FEEDBACK.md), Tachi (Bitcoin Signet).
+> - Finalist track: top 10.
 
 ## Architecture
 
