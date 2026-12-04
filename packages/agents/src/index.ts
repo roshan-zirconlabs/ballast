@@ -6,3 +6,6 @@ export * from './planner.js';
 export * from './challenger.js';
 export * from './baseline.js';
 export * from './pipeline.js';
+export * from './llm-shared.js';
+export * from './providers.js';
+export * from './config.js';

@@ -43,12 +43,14 @@ export interface AnthropicLike {
 }
 
 export class AnthropicLlm implements LlmClient {
+  readonly provider = 'anthropic';
   readonly model: string;
   private client: AnthropicLike;
-  constructor(opts: { client?: AnthropicLike; model?: string } = {}) {
+  constructor(opts: { client?: AnthropicLike; model?: string; apiKey?: string } = {}) {
     this.model = opts.model ?? modelFromEnv();
-    this.client = opts.client ?? (new Anthropic() as unknown as AnthropicLike);
+    this.client = opts.client ?? (new Anthropic(opts.apiKey ? { apiKey: opts.apiKey } : {}) as unknown as AnthropicLike);
   }
+  get id() { return `anthropic:${this.model}`; }
 
   async complete(req: LlmRequest): Promise<string> {
     const useFallbacks = FALLBACK_MODELS.has(this.model);
