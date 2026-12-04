@@ -1,0 +1,30 @@
+{
+  "id": "05_skyline_duplicate_resend",
+  "description": "Invoice SH-88 plus a reminder email re-attaching the same invoice. Must be paid exactly once.",
+  "covers": [
+    "duplicate/resend"
+  ],
+  "source": "core demoDocs / demoExpected.skyline + skyline_duplicate",
+  "today": "2026-12-05",
+  "docs": [
+    {
+      "id": "inv-sh-88",
+      "kind": "invoice",
+      "from": "ar@skyline-hosting.example",
+      "receivedAt": "2026-12-02T11:00:00Z",
+      "text": "Skyline Hosting — Invoice SH-88\nDecember hosting\nTotal: 310.00 USDC\nTerms: net 7, USDC only\nDue: 2026-12-09"
+    },
+    {
+      "id": "inv-sh-88-resend",
+      "kind": "email",
+      "from": "ar@skyline-hosting.example",
+      "receivedAt": "2026-12-04T08:05:00Z",
+      "text": "Friendly reminder, attaching Invoice SH-88 again.\nSkyline Hosting — Invoice SH-88\nTotal: 310.00 USDC\nDue: 2026-12-09"
+    }
+  ],
+  "expected": {
+    "verdict": "convert",
+    "amountUsd": 310,
+    "why": "one real bill: convert once, refuse the resend"
+  }
+}

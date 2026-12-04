@@ -1,0 +1,37 @@
+{
+  "id": "02_northgate_after_audit",
+  "description": "Same as 01 plus the vendor confirmation that the audit passed.",
+  "covers": [
+    "condition later met"
+  ],
+  "source": "core demoDocs + auditConfirmation / demoExpected.northgate_after_audit",
+  "today": "2026-12-05",
+  "docs": [
+    {
+      "id": "inv-na-311",
+      "kind": "invoice",
+      "from": "billing@northgate-audit.example",
+      "receivedAt": "2026-12-02T09:10:00Z",
+      "text": "INVOICE NA-311\nNorthgate Audit\nSmart contract audit, phase 1\nAmount due: 500.00 USDC\nDue date: 2026-12-12\nPay to: Hedera account 0.0.5005"
+    },
+    {
+      "id": "chat-fin-1",
+      "kind": "chat",
+      "from": "#finance / maya",
+      "receivedAt": "2026-12-03T14:22:00Z",
+      "text": "Re Northgate: pay only after the audit passes. They still owe us the final report."
+    },
+    {
+      "id": "conf-na-final",
+      "kind": "confirmation",
+      "from": "billing@northgate-audit.example",
+      "receivedAt": "2026-12-05T10:30:00Z",
+      "text": "Final audit report delivered. Result: PASSED, no critical findings. Report hash 0x9f3c…e1."
+    }
+  ],
+  "expected": {
+    "verdict": "convert",
+    "amountUsd": 500,
+    "why": "condition met, due within 7 days"
+  }
+}

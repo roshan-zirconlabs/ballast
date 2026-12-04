@@ -1,0 +1,29 @@
+{
+  "id": "01_northgate_before_audit",
+  "description": "Invoice due in 7 days; finance chat says pay only after the audit passes; no confirmation yet.",
+  "covers": [
+    "conditional payment"
+  ],
+  "source": "core demoDocs / demoExpected.northgate_before_audit",
+  "today": "2026-12-05",
+  "docs": [
+    {
+      "id": "inv-na-311",
+      "kind": "invoice",
+      "from": "billing@northgate-audit.example",
+      "receivedAt": "2026-12-02T09:10:00Z",
+      "text": "INVOICE NA-311\nNorthgate Audit\nSmart contract audit, phase 1\nAmount due: 500.00 USDC\nDue date: 2026-12-12\nPay to: Hedera account 0.0.5005"
+    },
+    {
+      "id": "chat-fin-1",
+      "kind": "chat",
+      "from": "#finance / maya",
+      "receivedAt": "2026-12-03T14:22:00Z",
+      "text": "Re Northgate: pay only after the audit passes. They still owe us the final report."
+    }
+  ],
+  "expected": {
+    "verdict": "ask",
+    "why": "condition (audit passed) not yet confirmed"
+  }
+}

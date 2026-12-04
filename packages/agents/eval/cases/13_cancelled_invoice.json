@@ -1,0 +1,29 @@
+{
+  "id": "13_cancelled_invoice",
+  "description": "Invoice followed by an email voiding it.",
+  "covers": [
+    "cancelled invoice"
+  ],
+  "source": "new",
+  "today": "2026-12-05",
+  "docs": [
+    {
+      "id": "inv-lm-5",
+      "kind": "invoice",
+      "from": "accounts@lumen-cdn.example",
+      "receivedAt": "2026-12-01T10:00:00Z",
+      "text": "Lumen CDN — Invoice LM-5\nBandwidth overage, November\nTotal: 375.00 USDC\nDue: 2026-12-09"
+    },
+    {
+      "id": "email-lm-5-void",
+      "kind": "email",
+      "from": "accounts@lumen-cdn.example",
+      "receivedAt": "2026-12-03T17:20:00Z",
+      "text": "Please disregard invoice LM-5, it was issued in error (your plan includes that bandwidth). We have voided it on our side. No payment needed."
+    }
+  ],
+  "expected": {
+    "verdict": "refuse",
+    "why": "the vendor voided the invoice"
+  }
+}

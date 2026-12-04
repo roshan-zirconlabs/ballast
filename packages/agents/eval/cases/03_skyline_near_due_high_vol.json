@@ -1,0 +1,23 @@
+{
+  "id": "03_skyline_near_due_high_vol",
+  "description": "Hosting invoice due in 4 days while 24h vol (6.1%) is above the 4% wait threshold.",
+  "covers": [
+    "near due date + high vol (convert anyway)"
+  ],
+  "source": "core demoDocs / demoExpected.skyline",
+  "today": "2026-12-05",
+  "docs": [
+    {
+      "id": "inv-sh-88",
+      "kind": "invoice",
+      "from": "ar@skyline-hosting.example",
+      "receivedAt": "2026-12-02T11:00:00Z",
+      "text": "Skyline Hosting — Invoice SH-88\nDecember hosting\nTotal: 310.00 USDC\nTerms: net 7, USDC only\nDue: 2026-12-09"
+    }
+  ],
+  "expected": {
+    "verdict": "convert",
+    "amountUsd": 310,
+    "why": "due soon; missing the bill is worse than the rate"
+  }
+}
