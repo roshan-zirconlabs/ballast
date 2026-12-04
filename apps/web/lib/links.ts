@@ -9,9 +9,9 @@ const HASHSCAN = 'https://hashscan.io/testnet';
 const ENS_APP = 'https://sepolia.app.ens.domains';
 const SEPOLIA_SCAN = 'https://sepolia.etherscan.io';
 
-/** Set once per process from BALLAST_MODE: in mock mode ids look real (0.0.900001) but are not. */
-const LIVE = process.env.BALLAST_MODE === 'live';
-const isReal = (id: string | undefined | null): id is string => LIVE && !!id && /^0\.0\.\d+/.test(id) && !id.includes('mock');
+/** Read lazily at call time so builds never bake BALLAST_MODE into static state. */
+const isLive = () => process.env.BALLAST_MODE === 'live';
+const isReal = (id: string | undefined | null): id is string => isLive() && !!id && /^0\.0\.\d+/.test(id) && !id.includes('mock');
 
 /** "0.0.123@1700000000.123456789" → "0.0.123-1700000000-123456789" */
 export function txIdForUrl(txId: string): string {
@@ -27,6 +27,6 @@ export const hashscan = {
 };
 
 export const ens = {
-  name: (name: string): string | null => (LIVE ? `${ENS_APP}/${name}` : null),
-  tx: (hash: string, label = hash): LinkRef => ({ label, href: LIVE && /^0x[0-9a-f]{64}$/i.test(hash) ? `${SEPOLIA_SCAN}/tx/${hash}` : null }),
+  name: (name: string): string | null => (isLive() ? `${ENS_APP}/${name}` : null),
+  tx: (hash: string, label = hash): LinkRef => ({ label, href: isLive() && /^0x[0-9a-f]{64}$/i.test(hash) ? `${SEPOLIA_SCAN}/tx/${hash}` : null }),
 };

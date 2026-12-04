@@ -16,7 +16,7 @@ function hcsLink(s: Store, r: HcsReceipt | null | undefined): LinkRef | null {
   if (!r) return null;
   const label = `topic ${r.topicId} · seq ${r.sequence}`;
   // HashScan has no per-message route; link to the transaction when real, else the topic.
-  if (r.txId && /^0\.0\.\d+@/.test(r.txId)) return { ...hashscan.tx(r.txId, label) };
+  if (r.txId && /^0\.0\.\d+[@-]/.test(r.txId)) return { ...hashscan.tx(r.txId, label) };
   return hashscan.topic(s.ports.topicId ?? r.topicId, label);
 }
 
@@ -81,6 +81,12 @@ function obligationView(s: Store, o: Obligation, day: string): ObligationView {
   const token = s.tokens.get(o.id) ?? 0;
   const q = quote(o, s);
   const calc = d?.calc;
+  const prov = s.provenance.get(o.id)
+    ?? (d
+      ? s.ports.mode === 'mock'
+        ? { reader: 'mock', planner: 'mock', challenger: 'mock' }
+        : { reader: s.readerModel, planner: s.ports.llms?.planner.id ?? 'unknown', challenger: s.ports.llms?.challenger.id ?? 'unknown' }
+      : null);
   return {
     id: o.id,
     token: String(token).padStart(4, '0'),
@@ -95,6 +101,7 @@ function obligationView(s: Store, o: Obligation, day: string): ObligationView {
     verdict: d?.finalVerdict ?? null,
     planVerdict: d?.plan.verdict ?? null,
     reasons: reasons(o, d),
+    provenance: prov,
     askQuestion: d?.plan.askQuestion ?? null,
     recheckBy: d?.plan.recheckBy ?? null,
     calc: calc ? {
@@ -124,7 +131,7 @@ function crewView(s: Store): CrewView[] {
             : `≤ ${limit.toLocaleString('en-US')} USDC per plan`;
     const tx = s.ensTx[role];
     return {
-      role, token: c.token, name: c.name, ens: ensName, ensLink: ens.name(ensName), job: c.job, policy,
+      role, token: c.token, name: c.name, ens: ensName, ensLink: s.ports.ensConfigured ? ens.name(ensName) : null, job: c.job, policy,
       status: p ? p.status : 'unknown',
       lastTx: tx ? ens.tx(tx, tx.length > 20 ? `${tx.slice(0, 10)}…` : tx) : null,
       colour: c.colour, seed: c.seed,
@@ -181,6 +188,8 @@ export async function snapshot(): Promise<DeskView> {
     faults: s.ports.demo ? { ...s.ports.demo.faults } : { staleOracle: false, rpcError: false },
     bench,
     wallet: { projectIdSet: !!process.env.NEXT_PUBLIC_WC_PROJECT_ID, treasuryId: s.ports.treasuryId },
+    ensConfigured: s.ports.ensConfigured,
+    demoSignerEnabled: s.ports.mode === 'live' && process.env.BALLAST_DEMO_SIGNER === '1' && !!s.ports.demoTreasurySign,
     updatedAt: s.updatedAt,
   };
 }

@@ -1,11 +1,25 @@
 import 'server-only';
 import {
   demoMarket, MockAuditLog, MockPolicyRegistry, MockSwapScheduler,
-  type AuditLog, type Challenger, type MarketSnapshot, type Planner, type PolicyRegistry,
+  type AuditLog, type Challenger, type HcsReceipt, type MarketSnapshot, type Planner, type PolicyRegistry,
   type PriceFeed, type Reader, type SwapScheduler,
 } from '@ballast/core';
 import { MockChallenger, MockPlanner, MockReader } from './mock/agents';
 import type { Mode } from './view';
+
+export interface ModelIdentity {
+  readonly id: string;
+}
+
+export interface AgentModels {
+  reader: ModelIdentity;
+  planner: ModelIdentity;
+  challenger: ModelIdentity;
+}
+
+export interface LiveScheduler extends SwapScheduler {
+  attachHcs?(scheduleId: string, receipt: HcsReceipt): void;
+}
 
 export interface LivePorts {
   reader: Reader;
@@ -13,10 +27,18 @@ export interface LivePorts {
   challenger: Challenger;
   priceFeed: PriceFeed;
   auditLog: AuditLog;
-  scheduler: SwapScheduler;
+  scheduler: LiveScheduler;
   policies: PolicyRegistry;
   topicId: string | null;
   treasuryId: string | null;
+  /** True when ENS Sepolia registry is configured; false when fallen back to MockPolicyRegistry. */
+  ensConfigured: boolean;
+  /** Live model identities (provider:model) per role; undefined in mock mode. */
+  llms?: AgentModels;
+  /** Builds an unsigned, frozen ScheduleSign tx (base64) for HashPack co-signing. */
+  buildScheduleSignBase64?: (scheduleId: string) => string;
+  /** Server-side demo treasury signer; present only when BALLAST_DEMO_SIGNER=1. */
+  demoTreasurySign?: (scheduleId: string) => Promise<{ account: string; txId: string }>;
 }
 
 /** Mock-only hooks used by demo controls. Never present in live mode. */
@@ -62,6 +84,7 @@ export function createMockPorts(): Ports {
     policies: new MockPolicyRegistry(),
     topicId: null,
     treasuryId: '0.0.4812',
+    ensConfigured: false,
     demo: {
       faults,
       sign: (id) => scheduler.sign(id),
@@ -70,4 +93,6 @@ export function createMockPorts(): Ports {
   };
 }
 
-export const MODE: Mode = process.env.BALLAST_MODE === 'live' ? 'live' : 'mock';
+export function getMode(): Mode {
+  return process.env.BALLAST_MODE === 'live' ? 'live' : 'mock';
+}

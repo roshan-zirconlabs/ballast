@@ -41,6 +41,12 @@ export interface ReasonLine {
   text: string;
 }
 
+export interface ProvenanceView {
+  reader: string;
+  planner: string;
+  challenger: string;
+}
+
 export interface ObligationView {
   id: string;
   token: string; // "0042"
@@ -55,6 +61,7 @@ export interface ObligationView {
   verdict: Verdict | null;
   planVerdict: Verdict | null;
   reasons: ReasonLine[];
+  provenance: ProvenanceView | null;
   askQuestion: string | null;
   recheckBy: string | null;
   calc: {
@@ -123,5 +130,7 @@ export interface DeskView {
   faults: { staleOracle: boolean; rpcError: boolean };
   bench: BenchView;
   wallet: { projectIdSet: boolean; treasuryId: string | null };
+  ensConfigured: boolean;
+  demoSignerEnabled: boolean;
   updatedAt: string;
 }

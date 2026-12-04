@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import type { AgentRole } from '@ballast/core';
 import {
-  addDocAction, demoSignAction, expireAction, faultAction, injectAuditAction,
-  recordSignatureAction, resetAction, setAgentAction, type ActionResponse,
+  addDocAction, demoSignAction, demoTreasurySignAction, expireAction, faultAction, injectAuditAction,
+  prepareScheduleSignAction, recordSignatureAction, resetAction, setAgentAction, type ActionResponse,
 } from '@/app/actions';
 import type { DeskView, ObligationView } from '@/lib/view';
 import { CardArt, Face, Logo } from './art';
@@ -72,12 +72,17 @@ export function Desk({ initial }: { initial: DeskView }) {
   const onSign = useCallback(async () => {
     if (!selected || !selected.exec.schedule) return;
     const id = selected.id;
-    const scheduleId = selected.exec.schedule.label.replace(/^schedule /, '');
     setSigns((m) => ({ ...m, [id]: { s: 'signing' } }));
     try {
-      const { txId, account } = await wallet.signSchedule(scheduleId);
+      let txBase64: string | null = null;
+      if (view.mode === 'live') {
+        const prep = await prepareScheduleSignAction(id);
+        if (!prep.ok) throw new Error(prep.error);
+        txBase64 = prep.txBase64;
+      }
+      const { txId, account } = await wallet.signSchedule(txBase64);
       setSigns((m) => ({ ...m, [id]: { s: 'submitted', txId } }));
-      act(() => (view.mode === 'mock' ? demoSignAction(id) : recordSignatureAction(id, account, txId)));
+      act(() => (view.mode === 'mock' ? demoSignAction(id) : recordSignatureAction(id, account, txId!)));
       if (flags.rejectNext) setFlags((f) => ({ ...f, rejectNext: false }));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -131,9 +136,11 @@ export function Desk({ initial }: { initial: DeskView }) {
             <DecisionCard
               o={selected} mode={view.mode} wallet={wallet.state} sign={signState} pending={pending}
               canInjectAudit={canInjectAudit}
+              demoSignerEnabled={view.demoSignerEnabled}
               onInjectAudit={() => act(injectAuditAction)}
               onConnect={wallet.connect}
               onSign={onSign}
+              onDemoTreasurySign={() => selected && act(() => demoTreasurySignAction(selected.id))}
               onExpire={() => selected && act(() => expireAction(selected.id))}
             />
           </div>
@@ -313,12 +320,17 @@ function Inbox({ view, pending, act, flags, setFlags }: {
 }
 
 function Crew({ view, pending, onToggle }: { view: DeskView; pending: boolean; onToggle: (r: AgentRole, hire: boolean) => void }) {
+  const localLive = view.mode === 'live' && !view.ensConfigured;
   return (
     <section className="band" style={{ background: 'var(--soft)', borderBlock: '3px solid var(--line)' }} aria-labelledby="crew-h">
       <div className="wrap">
         <div className="row" style={{ marginBottom: 16 }}>
           <h2 id="crew-h" style={{ margin: 0 }}>The crew</h2>
-          <p className="sub">Each agent holds an ENS name and a policy only the manager can write. Fire one to revoke it.</p>
+          <p className="sub">
+            {localLive
+              ? 'ENS not configured — policies are local. Fire an agent locally to test revocation.'
+              : 'Each agent holds an ENS name and a policy only the manager can write. Fire one to revoke it.'}
+          </p>
         </div>
         <div className="crew">
           {view.crew.map((a) => {
@@ -330,12 +342,13 @@ function Crew({ view, pending, onToggle }: { view: DeskView; pending: boolean; o
                 <div className="meta">
                   <div className="row">
                     <span className="tid">#{a.token}</span>
-                    {a.ensLink ? <a className="sub" href={a.ensLink} target="_blank" rel="noreferrer">{a.ens}<span className="vh"> (opens ENS app)</span></a> : <span className="sub" title="Mock policy registry; not on ENS">{a.ens}</span>}
+                    {a.ensLink ? <a className="sub" href={a.ensLink} target="_blank" rel="noreferrer">{a.ens}<span className="vh"> (opens ENS app)</span></a> : <span className="sub" title="Local policy registry; not on ENS">{a.ens}</span>}
                   </div>
                   <h3>{a.name}{fired && <span className="vh"> (fired)</span>}</h3>
                   <p className="sub">{a.job}</p>
                   <div className="trait"><span>Policy</span><b>{a.policy}</b></div>
-                  {a.lastTx && <p className="sub">Last ENS write: {a.lastTx.href ? <a href={a.lastTx.href} target="_blank" rel="noreferrer">{a.lastTx.label}</a> : `${a.lastTx.label} (mock)`}</p>}
+                  {localLive && <p className="sub">ENS not configured — policies are local</p>}
+                  {a.lastTx && <p className="sub">Last policy write: {a.lastTx.href ? <a href={a.lastTx.href} target="_blank" rel="noreferrer">{a.lastTx.label}</a> : `${a.lastTx.label} (${view.mode === 'mock' ? 'mock' : 'local'})`}</p>}
                   <button onClick={() => onToggle(a.role, fired)} disabled={pending || a.status === 'unknown'}>{fired ? 'Rehire' : 'Fire'}</button>
                 </div>
               </article>

@@ -63,7 +63,10 @@ function statusLine(o: ObligationView): string | null {
   if (e.phase === 'failed') return `Failed: ${e.reason}`;
   if (e.phase === 'rejected') return e.reason;
   if (e.phase === 'expired') return e.reason;
-  if (e.phase === 'executed') return `Done. ${e.usdcOut ? `${(Number(e.usdcOut) / 1e6).toLocaleString('en-US')} USDC minimum received; ` : ''}the bill can be paid.`;
+  if (e.phase === 'executed') {
+    const usdc = e.usdcOut ? `${(Number(e.usdcOut) / 1e6).toLocaleString('en-US', { maximumFractionDigits: 6 })} USDC received; ` : '';
+    return `Done. ${usdc}the bill can be paid.`;
+  }
   if (o.verdict === 'ask') return `Nothing is scheduled. Waiting on your answer: ${o.askQuestion ?? 'see reasons.'}`;
   if (o.verdict === 'wait') return `Nothing is scheduled. Re-check${o.recheckBy ? ` by ${fmtDate(o.recheckBy)}` : ' daily'}.`;
   if (o.verdict === 'refuse') return 'Refused. Nothing will be scheduled.';
@@ -77,9 +80,11 @@ export function DecisionCard(props: {
   sign: SignState;
   pending: boolean;
   canInjectAudit: boolean;
+  demoSignerEnabled?: boolean;
   onInjectAudit: () => void;
   onConnect: () => void;
   onSign: () => void;
+  onDemoTreasurySign?: () => void;
   onExpire: () => void;
 }) {
   const { o, mode, wallet, sign, pending } = props;
@@ -128,6 +133,13 @@ export function DecisionCard(props: {
             {o.reasons.map((r, i) => <li key={i} className={r.label === 'Final' ? 'final' : undefined}><b>{r.label}</b><span>{r.text}</span></li>)}
           </ul>
         )}
+        {o.provenance && (
+          <p className="sub provenance" style={{ fontSize: 12 }}>
+            {o.provenance.reader === 'mock' && o.provenance.planner === 'mock' && o.provenance.challenger === 'mock'
+              ? 'Models: mock'
+              : `Models: reader ${o.provenance.reader} · planner ${o.provenance.planner} · challenger ${o.provenance.challenger}`}
+          </p>
+        )}
         {o.verdict === 'convert' && o.calc && o.decision && (
           <p className="price">
             Decided at Chainlink ${o.decision.oracle.toFixed(4)} per ℏ (≈ {fmtHbar(o.calc.hbarAtOracle)}). Swap sized from the testnet pool quote,
@@ -149,6 +161,11 @@ export function DecisionCard(props: {
           {props.canInjectAudit && <button onClick={props.onInjectAudit} disabled={pending}>Audit confirmation arrives</button>}
           {primary ? <button className="go" onClick={primary.onClick} disabled={primary.disabled}>{primary.label}</button>
             : <button className="go" disabled>{e.phase === 'executed' ? 'Signed' : 'Nothing to sign'}</button>}
+          {mode === 'live' && signable && props.demoSignerEnabled && props.onDemoTreasurySign && (
+            <button type="button" className="demo-sign" onClick={props.onDemoTreasurySign} disabled={pending || sign.s === 'signing'}>
+              Sign with demo treasury key (server)
+            </button>
+          )}
           {mode === 'mock' && signable && <button className="sm" onClick={props.onExpire} disabled={pending}>Let it expire</button>}
         </div>
         {o.decision && (

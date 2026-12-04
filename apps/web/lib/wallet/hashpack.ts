@@ -63,13 +63,23 @@ export async function disconnect(): Promise<void> {
   signer = null;
 }
 
-/** Wallet signs + executes ScheduleSign for `scheduleId`. Returns the tx id "0.0.x@s.n". */
-export async function signSchedule(scheduleId: string): Promise<string> {
-  if (!signer) throw new Error('Wallet is not connected.');
-  const { ScheduleSignTransaction, ScheduleId } = await import('@hiero-ledger/sdk');
-  const tx = await new ScheduleSignTransaction().setScheduleId(ScheduleId.fromString(scheduleId)).freezeWithSigner(signer);
-  const res = await tx.executeWithSigner(signer);
-  return res.transactionId.toString();
+/** Wallet signs + executes a server-built ScheduleSign (base64 TransactionList). Returns the tx id "0.0.x@s.n". */
+export async function signSchedule(txBase64: string): Promise<string> {
+  if (!connector || !signer) throw new Error('Wallet is not connected.');
+  const { TransactionResponse } = await import('@hiero-ledger/sdk');
+  const network = signer.getLedgerId().toString();
+  const account = signer.getAccountId().toString();
+  const res = await connector.signAndExecuteTransaction({
+    signerAccountId: `hedera:${network}:${account}`,
+    transactionList: txBase64,
+  });
+  const payload = (res && typeof res === 'object' && 'result' in res ? (res as { result: unknown }).result : res) as
+    | { transactionId?: string; nodeId?: string; transactionHash?: string }
+    | undefined;
+  if (payload?.transactionId && /^0\.0\.\d+@\d+\.\d+$/.test(payload.transactionId)) {
+    return payload.transactionId;
+  }
+  return TransactionResponse.fromJSON(payload as Parameters<typeof TransactionResponse.fromJSON>[0]).transactionId.toString();
 }
 
 export function isUserRejection(e: unknown): boolean {

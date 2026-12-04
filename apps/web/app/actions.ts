@@ -64,6 +64,23 @@ export async function demoSignAction(obligationId: unknown): Promise<ActionRespo
   return respond(await engine.demoSign(obligationId));
 }
 
+export async function prepareScheduleSignAction(
+  obligationId: unknown,
+): Promise<{ ok: true; txBase64: string; scheduleId: string } | { ok: false; error: string }> {
+  const denied = await guard();
+  if (denied) return { ok: false, error: denied };
+  if (typeof obligationId !== 'string' || !OB_ID.test(obligationId)) return { ok: false, error: 'Bad obligation id.' };
+  return engine.prepareScheduleSign(obligationId);
+}
+
+export async function demoTreasurySignAction(obligationId: unknown): Promise<ActionResponse> {
+  if (process.env.BALLAST_DEMO_SIGNER !== '1') return bad('Demo treasury signer is disabled.');
+  const denied = await guard();
+  if (denied) return bad(denied);
+  if (typeof obligationId !== 'string' || !OB_ID.test(obligationId)) return bad('Bad obligation id.');
+  return respond(await engine.demoTreasurySign(obligationId));
+}
+
 export async function recordSignatureAction(obligationId: unknown, account: unknown, txId: unknown): Promise<ActionResponse> {
   const denied = await guard();
   if (denied) return bad(denied);
