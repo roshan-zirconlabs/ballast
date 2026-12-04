@@ -106,7 +106,7 @@ export function Desk({ initial }: { initial: DeskView }) {
               <p className="sub" style={{ marginTop: 8 }} aria-live="polite">{view.headline}</p>
             </div>
             <div className="stats">
-              <div className="box stat"><b>{view.stats.hbar !== null ? `${Math.round(view.stats.hbar).toLocaleString('en-US')} ℏ` : '—'}</b><span>{view.stats.usdAtOracle !== null ? `≈ ${fmtUsd(view.stats.usdAtOracle)} at oracle` : 'oracle unavailable'}</span></div>
+              <div className="box stat"><b>{view.stats.hbar !== null ? `${Math.round(view.stats.hbar).toLocaleString('en-US')} ℏ` : '—'}</b><span>{view.stats.usdAtOracle !== null ? `≈ ${fmtUsd(view.stats.usdAtOracle)} at oracle` : 'oracle unavailable'} · reserve {view.minHbarReserve.toLocaleString('en-US')} ℏ</span></div>
               <div className="box stat"><b>{fmtUsd(view.stats.owed14)}</b><span>owed next 14 days</span></div>
               <div className="box stat"><b>{view.stats.coverage !== null ? `${view.stats.coverage.toFixed(1)}×` : '—'}</b><span>covered</span></div>
             </div>

@@ -4,7 +4,7 @@ import { structured, type LlmClient } from './llm.js';
 import { hasDelimiterBreakout, UNTRUSTED_NOTICE, wrapDocs } from './docs.js';
 import { partitionEvidence, quoteStatesAmount, quoteSupportsDate } from './evidence.js';
 
-/** Flags the model may set. Code adds: evidence_unverified, amount_unverified, due_date_unverified, no_due_date, no_evidence. */
+/** Flags the model may set. Code adds: evidence_unverified, amount_unverified, due_date_unverified, due_date_unclear, no_due_date, no_evidence. */
 export const READER_FLAGS = ['prompt_injection', 'unknown_payee', 'payee_changed', 'currency_mismatch',
   'cancelled', 'ambiguous', 'amount_changed', 'needs_human_review'] as const;
 
@@ -75,12 +75,33 @@ const USD_LIKE = new Set(['USDC', 'USD', 'US$', '$', 'USDOLLAR']);
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x';
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
+function isIsoDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const ms = Date.parse(`${s}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === s;
+}
+
+function addDaysIso(iso: string, days: number): string {
+  const ms = Date.parse(`${iso}T00:00:00Z`);
+  return Number.isFinite(ms) ? new Date(ms + days * 86_400_000).toISOString().slice(0, 10) : iso;
+}
+
+function normalizeDueDate(raw: string | null, today: string): { dueDate: string; clear: boolean; missing: boolean } {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) return { dueDate: today, clear: false, missing: true };
+  if (isIsoDate(trimmed)) return { dueDate: trimmed, clear: true, missing: false };
+  const lower = trimmed.toLowerCase();
+  if (lower === 'today') return { dueDate: today, clear: true, missing: false };
+  if (lower === 'tomorrow') return { dueDate: addDaysIso(today, 1), clear: true, missing: false };
+  return { dueDate: today, clear: false, missing: false };
+}
+
 /**
  * Deterministic post-processing of the Reader's raw output: evidence verification,
  * net amount arithmetic, currency/injection checks, id assignment. This is where the
  * anti-hallucination guarantee is enforced.
  */
-export function finalizeObligations(out: ReaderOutput, docs: SourceDoc[]): Obligation[] {
+export function finalizeObligations(out: ReaderOutput, docs: SourceDoc[], today = new Date().toISOString().slice(0, 10)): Obligation[] {
   const ids = new Map<string, string>();
   const used = new Set<string>();
   const idList = out.obligations.map((r) => {
@@ -119,14 +140,17 @@ export function finalizeObligations(out: ReaderOutput, docs: SourceDoc[]): Oblig
     // 3. Currency: we only settle USDC.
     if (!USD_LIKE.has(r.amount.currency.trim().toUpperCase().replace(/\s+/g, ''))) flags.add('currency_mismatch');
 
-    // 4. Due date.
-    let dueDate = '';
+    // 4. Due date: accept YYYY-MM-DD, resolve "today"/"tomorrow", else fall back to today + due_date_unclear.
+    const norm = normalizeDueDate(r.dueDate.value, today);
+    const dueDate = norm.dueDate;
     const dueEv: Evidence[] = [];
-    if (r.dueDate.value && /^\d{4}-\d{2}-\d{2}$/.test(r.dueDate.value)) {
-      dueDate = r.dueDate.value;
+    if (norm.clear) {
       const e = { sourceId: r.dueDate.sourceId ?? '', quote: r.dueDate.quote ?? '' };
       if (quoteSupportsDate(e, dueDate, docs)) dueEv.push(e); else flags.add('due_date_unverified');
-    } else flags.add('no_due_date');
+    } else {
+      if (norm.missing) flags.add('no_due_date');
+      flags.add('due_date_unclear');
+    }
 
     // 5. Conditions: "met" needs a verified quote; otherwise it is not known to be met.
     const conditions: Condition[] = r.conditions.map((c) => {
@@ -162,6 +186,6 @@ export class LlmReader implements Reader {
   async read(docs: SourceDoc[], today: string): Promise<Obligation[]> {
     const user = `Today is ${today}.\n\n${wrapDocs(docs)}\n\nExtract the obligations as JSON.`;
     const out = await structured(this.llm, { role: 'reader', system: READER_SYSTEM, user, schema: ReaderOutputZ });
-    return finalizeObligations(out, docs);
+    return finalizeObligations(out, docs, today);
   }
 }

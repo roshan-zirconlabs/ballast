@@ -54,7 +54,7 @@ export interface ObligationView {
   payee: string;
   amountUsd: number;
   dueDate: string;
-  daysLeft: number;
+  daysLeft: number | null;
   status: string;
   source: string;
   quote: string | null;
@@ -120,6 +120,7 @@ export interface DeskView {
     treasuryUsdc: number;
   } | null;
   stats: { hbar: number | null; usdAtOracle: number | null; owed14: number; coverage: number | null };
+  minHbarReserve: number;
   headline: string;
   obligations: ObligationView[];
   crew: CrewView[];

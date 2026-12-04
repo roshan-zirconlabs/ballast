@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MockAuditLog, MockPolicyRegistry, MockPriceFeed, MockSwapScheduler, demoDocs, type Decision, type HcsReceipt } from '@ballast/core';
-import { DecisionCard } from '../components/DecisionCard';
+import { DEFAULT_LIMITS, MockAuditLog, MockPolicyRegistry, MockPriceFeed, MockSwapScheduler, demoDocs, type Decision, type HcsReceipt } from '@ballast/core';
+import { DecisionCard, dueLabel } from '../components/DecisionCard';
 import { Desk } from '../components/Desk';
 import { createLivePorts } from '../lib/live/adapters';
 import type { DeskView, ObligationView } from '../lib/view';
@@ -105,6 +105,7 @@ function sampleDeskView(overrides: Partial<DeskView> = {}): DeskView {
       treasuryUsdc: 0,
     },
     stats: { hbar: 10000, usdAtOracle: 2400, owed14: 120, coverage: 20 },
+    minHbarReserve: 1000,
     headline: '1 bill read. One swap waits for your signature.',
     obligations: [ob],
     crew: [
@@ -429,5 +430,154 @@ describe('UI rendering for provenance, ENS fallback, demo signer, and HashScan l
     const deskHtml = renderToStaticMarkup(createElement(Desk, { initial: sampleDeskView({ ensConfigured: false }) }));
     expect(deskHtml).toContain('ENS not configured — policies are local');
     expect(deskHtml).not.toContain('sepolia.app.ens.domains');
+  });
+
+  it('shows active HBAR reserve next to treasury balance', () => {
+    const deskHtml = renderToStaticMarkup(createElement(Desk, { initial: sampleDeskView({ minHbarReserve: 100 }) }));
+    expect(deskHtml).toContain('reserve 100 ℏ');
+  });
+
+  it('never renders Invalid Date and shows date unclear when dueDate does not parse', () => {
+    expect(dueLabel(sampleObligation({ dueDate: 'due today', daysLeft: null }))).toBe('date unclear');
+    expect(dueLabel(sampleObligation({ dueDate: '', daysLeft: 0 }))).toBe('date unclear');
+    expect(dueLabel(sampleObligation({ dueDate: '2026-02-30', daysLeft: 3 }))).toBe('date unclear');
+
+    const cardHtml = renderToStaticMarkup(
+      createElement(DecisionCard, {
+        o: sampleObligation({ dueDate: 'not-a-date', daysLeft: null, verdict: 'wait', recheckBy: 'soon' }),
+        mode: 'live',
+        wallet: { s: 'disconnected' },
+        sign: { s: 'idle' },
+        pending: false,
+        canInjectAudit: false,
+        demoSignerEnabled: false,
+        onInjectAudit: () => undefined,
+        onConnect: () => undefined,
+        onSign: () => undefined,
+        onExpire: () => undefined,
+      }),
+    );
+    expect(cardHtml).toContain('date unclear');
+    expect(cardHtml).not.toContain('Invalid Date');
+  });
+});
+
+describe('limits env configuration', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    vi.doUnmock('@ballast/live-adapters');
+  });
+
+  it('parses valid limit env vars and falls back to DEFAULT_LIMITS on unset or garbage values', async () => {
+    const { readLimits } = await import('../lib/engine');
+
+    expect(readLimits({})).toEqual(DEFAULT_LIMITS);
+    expect(
+      readLimits({
+        BALLAST_MIN_HBAR_RESERVE: '100',
+        BALLAST_MAX_USD_PER_PLAN: '500',
+        BALLAST_MAX_ORACLE_AGE_SEC: '1800',
+        BALLAST_SLIPPAGE_BPS: '50',
+        BALLAST_WAIT_VOL_PCT: '0',
+      }),
+    ).toEqual({
+      minHbarReserve: 100,
+      maxUsdPerPlan: 500,
+      maxOracleAgeSec: 1800,
+      slippageBps: 50,
+      waitVolPct: 0,
+    });
+
+    expect(
+      readLimits({
+        BALLAST_MIN_HBAR_RESERVE: '   ',
+        BALLAST_MAX_USD_PER_PLAN: 'not-a-number',
+        BALLAST_MAX_ORACLE_AGE_SEC: '-5',
+        BALLAST_SLIPPAGE_BPS: 'Infinity',
+        BALLAST_WAIT_VOL_PCT: 'NaN',
+      }),
+    ).toEqual(DEFAULT_LIMITS);
+  });
+
+  it('allows convert on ~1,046 HBAR treasury when BALLAST_MIN_HBAR_RESERVE=100, and fails reserve_breach with default', async () => {
+    const runWithReserve = async (reserveEnv?: string) => {
+      vi.unstubAllEnvs();
+      vi.stubEnv('BALLAST_MODE', 'live');
+      if (reserveEnv !== undefined) vi.stubEnv('BALLAST_MIN_HBAR_RESERVE', reserveEnv);
+      vi.resetModules();
+
+      const baseFeed = new MockPriceFeed();
+      const lowBalanceFeed = {
+        snapshot: async () => ({ ...(await baseFeed.snapshot()), treasuryHbar: 1046 }),
+      };
+      vi.doMock('@ballast/live-adapters', () => ({
+        LIVE_AVAILABLE: true,
+        createLivePorts: async () => ({
+          reader: {
+            read: async () => [
+              {
+                id: 'ob-testnet-1',
+                payee: 'Skyline Hosting',
+                amountUsd: 120,
+                currency: 'USDC' as const,
+                dueDate: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10),
+                conditions: [],
+                status: 'open' as const,
+                flags: [],
+                evidence: [{ sourceId: demoDocs[0]!.id, quote: 'Skyline Hosting' }],
+              },
+            ],
+          },
+          planner: {
+            plan: async (o: { id: string }) => ({
+              obligationId: o.id,
+              verdict: 'convert' as const,
+              reasons: ['Due soon.'],
+              agent: 'planner' as const,
+            }),
+          },
+          challenger: {
+            challenge: async () => ({ veto: false, objections: [] }),
+          },
+          llms: {
+            reader: { id: 'google:gemini-3.7-flash' },
+            planner: { id: 'google:gemini-3.5-flash' },
+            challenger: { id: 'xai:grok-4.7' },
+          },
+          priceFeed: lowBalanceFeed,
+          auditLog: new MockAuditLog(),
+          scheduler: new MockSwapScheduler(),
+          policies: new MockPolicyRegistry(),
+          topicId: '0.0.3003',
+          treasuryId: '0.0.2002',
+          ensConfigured: false,
+        }),
+      }));
+
+      const engine = await import('../lib/engine');
+      const { snapshot } = await import('../lib/snapshot');
+      await engine.reset();
+      return snapshot();
+    };
+
+    const withDefault = await runWithReserve(undefined);
+    expect(withDefault.minHbarReserve).toBe(DEFAULT_LIMITS.minHbarReserve);
+    expect(withDefault.obligations[0]?.verdict).toBe('wait');
+    expect(withDefault.obligations[0]?.calc?.violations).toContain('reserve_breach');
+
+    const withLowReserve = await runWithReserve('100');
+    expect(withLowReserve.minHbarReserve).toBe(100);
+    expect(withLowReserve.obligations[0]?.verdict).toBe('convert');
+    expect(withLowReserve.obligations[0]?.calc?.violations).toEqual([]);
+    expect(['scheduled', 'awaiting_signature']).toContain(withLowReserve.obligations[0]?.exec.phase);
+  });
+});
+
+describe('readLimits slippage cap', () => {
+  it('caps slippage at 1000 bps so swap sizing stays bounded', async () => {
+    const { readLimits } = await import('../lib/engine');
+    expect(readLimits({ BALLAST_SLIPPAGE_BPS: '10000' }).slippageBps).toBe(1000);
+    expect(readLimits({ BALLAST_SLIPPAGE_BPS: '50' }).slippageBps).toBe(50);
   });
 });

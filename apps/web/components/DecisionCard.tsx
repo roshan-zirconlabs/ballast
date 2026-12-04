@@ -15,11 +15,17 @@ interface Step { title: string; state: StepState; note: LinkRef | string | null 
 
 const fmtUsd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 const fmtHbar = (n: number) => `${n.toLocaleString('en-US', { maximumFractionDigits: 1 })} ℏ`;
-const fmtDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const fmtDate = (d: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return 'date unclear';
+  const date = new Date(`${d}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== d) return 'date unclear';
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+};
 
 export function dueLabel(o: ObligationView) {
+  if (fmtDate(o.dueDate) === 'date unclear') return 'date unclear';
   if (o.daysLeft === 0) return 'today';
-  if (o.daysLeft < 0) return `${-o.daysLeft}d overdue`;
+  if (o.daysLeft !== null && o.daysLeft < 0) return `${-o.daysLeft}d overdue`;
   return fmtDate(o.dueDate);
 }
 
