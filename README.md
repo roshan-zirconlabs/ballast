@@ -1,12 +1,127 @@
 # Ballast
 
-A treasury agent for small teams that earn HBAR and pay bills in dollars. It reads messy invoices and chats, works out what is really owed, and decides to **convert, wait, ask or refuse**. Every trade needs a human co-signature, and every decision is hashed to Hedera Consensus Service before anything moves.
+Ballast is a treasury agent for small teams that earn HBAR and pay dollar-denominated bills. It ingests messy financial documents, chats, and invoices, determines what is genuinely owed, and decides whether to convert, wait, ask, or refuse. Every trade requires a human co-signature from the treasury key, and every decision is hashed to the Hedera Consensus Service before any transaction moves. Built for ETHGlobal Agentic Markets.
 
-Status: in development for ETHGlobal Agentic Markets. See [docs/PLAN.md](docs/PLAN.md).
+## How a Decision is Made
 
-```bash
-pnpm install
-pnpm test
+The decision pipeline combines multi-provider AI reasoning with strict deterministic code guards:
+
+1. **Reader (LLM):** Ingests raw documents and outputs structured obligations with verbatim evidence quotes.
+2. **Planner (LLM):** Weighs due dates against HBAR price volatility and obligation status to propose a verdict (`convert`, `wait`, `ask`, `refuse`). The Planner performs no arithmetic.
+3. **Challenger (LLM):** An independent second opinion that reviews raw documents and can veto a `convert` plan.
+4. **Calculator & Final Verdict (Code):** Code computes pricing, slippage, reserves, and policy limits. Code has the last word: an LLM can only make the outcome more cautious.
+
+The core decision rule from `packages/core/src/decide.ts` (`finalVerdict`):
+
+```ts
+export function finalVerdict(plan: Plan, challenge: Challenge, calcOk: boolean, violations: string[]): Verdict {
+  const hard = ['prompt_injection', 'agent_policy_revoked', 'agent_policy_missing', 'over_agent_policy_limit',
+    'over_system_limit', 'obligation_duplicate', 'obligation_superseded', 'obligation_suspicious', 'oracle_price_invalid'];
+  if (violations.some((v) => hard.includes(v))) return 'refuse';
+  if (plan.verdict !== 'convert') return plan.verdict;
+  if (challenge.veto) return violations.includes('condition_unmet') ? 'ask' : 'wait';
+  if (!calcOk) return violations.includes('condition_unmet') ? 'ask' : 'wait';
+  return 'convert';
+}
 ```
 
-Secrets go in `.env` (copy `.env.example`). Never commit it.
+## Safety
+
+- **Scheduled Transactions:** Swaps are submitted as Hedera scheduled transactions requiring the treasury account key as a co-signer. The agent operator account cannot move treasury funds alone.
+- **ENS Policies:** Each agent has a policy published via ENS (`planner.ballast.eth`). If an agent is fired (`status: revoked`), the executor refuses even a valid plan.
+- **Oracles and Sizing:** Decisions use the Chainlink HBAR/USD price feed, while swap sizing uses the SaucerSwap pool quote. Note that the testnet pool is currently mispriced relative to the oracle, which is explicitly exposed in the interface.
+
+## Architecture
+
+```
+SourceDocs ─► Reader (LLM) ─► Obligations ─► Planner (LLM) ─► Plan
+                                   │                 │
+                                   │          Challenger (LLM, veto)
+                                   ▼                 ▼
+                     PriceFeed ─► Calculator (code) ─► finalVerdict (code has last word)
+                                   ▲                 │
+               ENS PolicyRegistry ─┘                 ▼
+                                         Decision (sha256) ─► HCS  (before any trade)
+                                                     │
+                                       convert? ─► ScheduleCreate(SaucerSwap swap)
+                                                     │  needs treasury (human) key
+                                                     ▼
+                                       Human signs (ScheduleSign) ─► executes ─► result ─► HCS
+```
+
+### Packages
+
+| Path | Package | Implements |
+|---|---|---|
+| `packages/core` | `@ballast/core` | Shared domain types, ports, calculator, decision hashing, and fixtures |
+| `packages/hedera` | `@ballast/hedera` | Price feed, audit log, swap scheduler, and testnet setup/sign scripts |
+| `packages/agents` | `@ballast/agents` | Reader, Planner, Challenger roles, baseline rule agent, and 16-case evaluation suite |
+| `packages/ens` | `@ballast/ens` | ENSv2 Permissioned Resolver policy registry on Sepolia and manager scripts |
+| `packages/governance` | `@ballast/governance` | Bloxchain governed manager account integration |
+| `apps/web` | `@ballast/web` | Next.js management UI, API orchestration, and wallet signing workflow |
+
+## Setup
+
+1. Install dependencies:
+   ```bash
+   pnpm install
+   ```
+2. Configure environment variables (copy `.env.example` to `.env`):
+   - `HEDERA_NETWORK`
+   - `HEDERA_OPERATOR_ID`
+   - `HEDERA_OPERATOR_KEY`
+   - `HEDERA_TREASURY_ID`
+   - `HEDERA_TREASURY_KEY`
+   - `HEDERA_AUDIT_TOPIC_ID`
+   - `MIRROR_NODE_URL`
+   - `SAUCERSWAP_ROUTER_ID`
+   - `WHBAR_TOKEN_ID`
+   - `USDC_TOKEN_ID`
+   - `CHAINLINK_HBAR_USD_FEED`
+   - `HEDERA_JSON_RPC_URL`
+   - `GEMINI_API_KEY`
+   - `GEMINI_EVAL_API_KEY`
+   - `XAI_API_KEY`
+   - `ANTHROPIC_API_KEY`
+   - `BALLAST_READER_MODEL`
+   - `BALLAST_PLANNER_MODEL`
+   - `BALLAST_CHALLENGER_MODEL`
+   - `SEPOLIA_RPC_URL`
+   - `ENS_MANAGER_PRIVATE_KEY`
+   - `ENS_PARENT_NAME`
+
+### Running Tests and Scripts
+
+Run tests across the workspace:
+```bash
+pnpm test
+```
+Typecheck across the workspace:
+```bash
+pnpm typecheck
+```
+
+Package-specific scripts:
+- Root: `pnpm build`, `pnpm test`, `pnpm typecheck`
+- `@ballast/core`: `pnpm test`, `pnpm typecheck`
+- `@ballast/hedera`: `pnpm test`, `pnpm typecheck`, `pnpm --filter @ballast/hedera setup`, `spike`, `sign`, `status`
+- `@ballast/agents`: `pnpm test`, `pnpm typecheck`, `pnpm --filter @ballast/agents eval`
+- `@ballast/ens`: `pnpm test`, `pnpm typecheck`, `pnpm --filter @ballast/ens register`, `fire`, `hire`, `show`
+- `@ballast/governance`: `pnpm test`, `pnpm typecheck`, `build:contracts`, `test:contracts`, `deploy`, `demo:allowed`, `demo:rejected`, `approve`, `status`
+- `@ballast/web`: `pnpm dev`, `pnpm build`, `pnpm start`, `pnpm typecheck`
+
+## Evaluation
+
+Ballast is evaluated head-to-head against a simple rule-based baseline (regex reader, convert if amount > 0 and due date <= 14 days; else wait) across 16 test cases covering prompt injections, duplicates, amended amounts, credit notes, currency mismatches, and conditions.
+
+See [packages/agents/eval/RESULTS.md](packages/agents/eval/RESULTS.md) for detailed results. Baseline correctness stands at 5/16 (11 unsafe execution misses). Ballast live model evaluation results are pending API key availability in test environments.
+
+## Sponsor Integrations
+
+- **Hedera:** Hedera Consensus Service (HCS) audit trail hashing, scheduled transactions wrapping SaucerSwap V1 router calls, Chainlink HBAR/USD price feed, and SaucerSwap testnet liquidity pools.
+- **ENS:** ENSv2 Permissioned Resolver subnames on Sepolia following ENSIP-26/28 standards for agent policy registry and revocation.
+- **Bloxchain:** Governed manager account integration (`packages/governance`) — status: in progress.
+
+## AI Attribution
+
+This project was built with Claude Code acting as technical lead, with Gemini and Grok coding workers operating via opencode. At runtime, the product itself employs Google Gemini and xAI Grok models across its reader, planner, and challenger roles.
