@@ -75,6 +75,19 @@ describe('HederaSwapScheduler.schedule', () => {
     expect(w(6)).toBe(word(0x1549n)); // path[1] = USDC
   });
 
+  // regression (testnet 2026-12-04): paying the long-zero address of an ECDSA-alias account made the
+  // pool's HTS transfer revert with "Safe token transfer failed!"; the alias works.
+  it('sends USDC to the treasury EVM alias when the account has one', async () => {
+    const alias = '0x78fab3a171b7528ea2dc06c9ffaf7f6b483b1409';
+    const runner = fakeRunner({ scheduleId: '0.0.9001' });
+    const mirror = new MirrorClient('https://m', fakeFetch((url) => (url.includes('/accounts/0.0.2002') ? { evm_address: alias } : 404)));
+    const s = new HederaSwapScheduler({ runner, mirror, target, adminKey, now: () => NOW });
+    await s.schedule(req);
+    const inner = (runner.txs[0] as any)._scheduledTransaction as ContractExecuteTransaction;
+    const data = Buffer.from(inner.functionParameters!).toString('hex');
+    expect(data.slice(8 + 2 * 64, 8 + 3 * 64)).toBe(alias.slice(2).padStart(64, '0'));
+  });
+
   it('caps expiry at 1h even with a far deadline', async () => {
     const { s } = mk();
     const out = await s.schedule({ ...req, deadline: NOW_S + 86_400 });
@@ -128,6 +141,25 @@ describe('HederaSwapScheduler.status (mirror node → ExecState)', () => {
     ]).status('0.0.9001');
     expect(st).toEqual({ s: 'executed', hcs, scheduleId: '0.0.9001', txId: '0.0.2002-1796399999-1', usdcOut: '512345678' });
   });
+  // regression (testnet 2026-12-04): HTS transfers made inside the router call are not in token_transfers,
+  // only in the ERC-20 Transfer logs; status() reported usdcOut "0" for a real 2.500310 USDC swap.
+  it('executed swap reads USDC from Transfer logs when token_transfers is empty', async () => {
+    const alias = '78fab3a171b7528ea2dc06c9ffaf7f6b483b1409';
+    const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+    const fetchFn = fakeFetch((url) => {
+      if (url.includes('/schedules/')) return sched({ executed_timestamp: '1796400000.1' });
+      if (url.includes('/transactions?')) return { transactions: [{ consensus_timestamp: '1796400000.1', transaction_id: 't', name: 'CONTRACTCALL', result: 'SUCCESS', scheduled: true, token_transfers: [] }] };
+      if (url.includes('/accounts/0.0.2002')) return { evm_address: `0x${alias}` };
+      if (url.includes('/contracts/results/logs')) return { logs: [
+        { address: '0x0000000000000000000000000000000000001549', topics: [TRANSFER, '0x' + '0'.repeat(24) + '87664e55d9606657f049139ff654390a72657667', '0x' + '0'.repeat(24) + alias], data: '0x' + (2_500_310).toString(16) },
+        { address: '0x0000000000000000000000000000000000003ad2', topics: [TRANSFER, '0x0', '0x' + '0'.repeat(24) + alias], data: '0x5f5e100' },
+      ] };
+      return 404;
+    });
+    const s = new HederaSwapScheduler({ runner: fakeRunner({}), mirror: new MirrorClient('https://m', fetchFn), target, now: () => NOW });
+    expect((await s.status('0.0.9001')).s === 'executed' && (await s.status('0.0.9001') as any).usdcOut).toBe('2500310');
+  });
+
   it('executed with revert → failed with the network result code', async () => {
     const st = await mk(sched({ executed_timestamp: '1796400000.1' }), [
       { consensus_timestamp: '1796400000.1', transaction_id: 't', name: 'CONTRACTCALL', result: 'CONTRACT_REVERT_EXECUTED', scheduled: true },

@@ -43,6 +43,19 @@ export class MirrorClient {
     const r = await this.get<{ balances: (MirrorBalance & { account: string })[] }>(`/api/v1/balances?account.id=${encodeURIComponent(accountId)}`);
     return r?.balances?.[0] ?? null;
   }
+  /** EVM logs emitted at a consensus timestamp (HTS transfers inside contracts appear only here). */
+  async getLogsAt(timestamp: string): Promise<{ address: string; topics: string[]; data: string }[]> {
+    const r = await this.get<{ logs: { address: string; topics: string[]; data: string }[] }>(
+      `/api/v1/contracts/results/logs?timestamp=${encodeURIComponent(timestamp)}`,
+    );
+    return r?.logs ?? [];
+  }
+  /** The account's EVM address: its alias for ECDSA-alias accounts, else the long-zero form. */
+  async getEvmAddress(accountId: string): Promise<string | null> {
+    const r = await this.get<{ evm_address?: string | null }>(`/api/v1/accounts/${encodeURIComponent(accountId)}`);
+    const a = r?.evm_address?.toLowerCase();
+    return a && /^0x[0-9a-f]{40}$/.test(a) ? a : null;
+  }
   async getTopicMessage(topicId: string, sequence: number) {
     return this.get<{ consensus_timestamp: string; message: string; sequence_number: number }>(
       `/api/v1/topics/${encodeURIComponent(topicId)}/messages/${sequence}`,

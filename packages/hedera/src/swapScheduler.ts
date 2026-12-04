@@ -13,6 +13,8 @@ export interface SwapTarget {
   usdcTokenId: string;
   /** pays the HBAR, receives the USDC, and must sign */
   treasuryId: string;
+  /** EVM address to receive the USDC; for ECDSA accounts with an alias use the alias (0x…), not the long-zero form */
+  recipientEvm?: string;
 }
 
 export interface HederaSwapSchedulerOptions {
@@ -42,7 +44,7 @@ export function buildSwapCall(req: SwapRequest, t: SwapTarget, gas = DEFAULT_SWA
   const params = new ContractFunctionParameters()
     .addUint256(toLong(req.minUsdcOutUnits))
     .addAddressArray(path)
-    .addAddress(AccountId.fromString(t.treasuryId).toSolidityAddress())
+    .addAddress(t.recipientEvm ?? AccountId.fromString(t.treasuryId).toSolidityAddress())
     .addUint256(toLong(BigInt(req.deadline)));
   return new ContractExecuteTransaction()
     .setContractId(ContractId.fromString(t.routerId))
@@ -81,8 +83,14 @@ export class HederaSwapScheduler implements SwapScheduler {
     const expiresAt = new Date(expiresSec * 1000).toISOString();
     const memo = truncateUtf8(req.memo || `ballast ${req.decisionId}`, 100);
 
+    // ECDSA-alias accounts must receive at their alias; the long-zero address makes the pool's
+    // HTS transfer fail ("Safe token transfer failed!", seen on testnet 2026-12-04).
+    const target = this.o.target.recipientEvm
+      ? this.o.target
+      : { ...this.o.target, recipientEvm: (await this.o.mirror.getEvmAddress(this.o.target.treasuryId)) ?? undefined };
+
     const tx = new ScheduleCreateTransaction()
-      .setScheduledTransaction(buildSwapCall(req, this.o.target, this.o.gas))
+      .setScheduledTransaction(buildSwapCall(req, target, this.o.gas))
       .setPayerAccountId(AccountId.fromString(this.o.target.treasuryId))
       .setExpirationTime(Timestamp.fromDate(new Date(expiresSec * 1000)))
       .setWaitForExpiry(false)
@@ -111,7 +119,9 @@ export class HederaSwapScheduler implements SwapScheduler {
       const t = txs.find((x) => x.scheduled) ?? txs[0];
       if (!t) return { s: 'scheduled', hcs, scheduleId, expiresAt: this.expiry(s) }; // executed but not indexed yet
       if (t.result !== 'SUCCESS') return { s: 'failed', reason: t.result, scheduleId, txId: t.transaction_id };
-      return { s: 'executed', hcs, scheduleId, txId: t.transaction_id, usdcOut: this.usdcIn(t.token_transfers ?? []) };
+      let usdcOut = this.usdcIn(t.token_transfers ?? []);
+      if (usdcOut === '0') usdcOut = await this.usdcFromLogs(s.executed_timestamp);
+      return { s: 'executed', hcs, scheduleId, txId: t.transaction_id, usdcOut };
     }
 
     const expiresAt = this.expiry(s);
@@ -122,6 +132,22 @@ export class HederaSwapScheduler implements SwapScheduler {
   private expiry(s: { expiration_time: string | null; consensus_timestamp: string }): string {
     if (s.expiration_time) return mirrorTsToIso(s.expiration_time);
     return new Date(Date.parse(mirrorTsToIso(s.consensus_timestamp)) + DEFAULT_SCHEDULE_EXPIRY_SEC * 1000).toISOString();
+  }
+
+  /** HTS transfers made inside a contract call only show up as ERC-20 Transfer logs. */
+  private async usdcFromLogs(timestamp: string): Promise<string> {
+    const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+    const token = TokenId.fromString(this.o.target.usdcTokenId).toSolidityAddress().toLowerCase().replace(/^0x/, '');
+    const longZero = AccountId.fromString(this.o.target.treasuryId).toSolidityAddress().toLowerCase().replace(/^0x/, '');
+    const alias = (this.o.target.recipientEvm ?? (await this.o.mirror.getEvmAddress(this.o.target.treasuryId)) ?? '')
+      .toLowerCase().replace(/^0x/, '');
+    let sum = 0n;
+    for (const l of await this.o.mirror.getLogsAt(timestamp)) {
+      if (l.address.toLowerCase().replace(/^0x/, '') !== token || l.topics[0]?.toLowerCase() !== TRANSFER) continue;
+      const to = (l.topics[2] ?? '').toLowerCase().slice(-40);
+      if (to === longZero || (alias && to === alias)) sum += BigInt(l.data || '0x0');
+    }
+    return sum.toString();
   }
 
   /** USDC units credited to the treasury by the swap. */

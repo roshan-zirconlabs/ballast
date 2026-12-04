@@ -95,3 +95,29 @@ _Pending: no `.env` at build time (2026-12-04), so the co-signed swap has NOT be
 Read-only paths were run live on 2026-12-04 without keys:
 - `HederaPriceFeed.snapshot()` → oracle $0.04970469 (updated 06:34:55Z), pool $2.503488, vol24h 4.2093 % (range estimate).
 - `scripts/status.ts 0.0.11724413` (someone else's executed schedule) → `executed` with the scheduled tx id; confirms the mirror mapping.
+
+## G1 live result — 2026-12-04 (testnet) — PASSED
+
+| Step | Result | Link |
+|---|---|---|
+| Operator (agent) account created from treasury, 50 HBAR | `0.0.11727646` | https://hashscan.io/testnet/transaction/0.0.11710624%401796383017.227664655 |
+| HCS audit topic (submit key = operator) | `0.0.11727647` | https://hashscan.io/testnet/topic/0.0.11727647 |
+| Treasury associated with USDC `0.0.5449` | SUCCESS | https://hashscan.io/testnet/transaction/0.0.11727646%401796383019.263298626 |
+| Decision posted to HCS before scheduling | seq #4 | topic above |
+| ScheduleCreate (swap 1 HBAR, payer = treasury) by operator | `0.0.11727702`, status `awaiting_signature` (did NOT execute without the treasury key) | https://hashscan.io/testnet/schedule/0.0.11727702 |
+| ScheduleSign by treasury (the human) | SUCCESS → swap executed | https://hashscan.io/testnet/transaction/0.0.11710624%401796383347.030351987 |
+| Swap | SUCCESS: treasury −1 HBAR value (−0.708 HBAR fee), +2.500310 USDC | https://hashscan.io/testnet/transaction/0.0.11727646-1796383327-955342429 |
+
+**ON-CHAIN findings that correct earlier assumptions:**
+1. **Recipient must be the EVM alias for ECDSA-alias accounts.** Paying the long-zero address
+   (`0x…b2b0a0`) of treasury `0.0.11710624` made the pair's HTS transfer fail with
+   `"Safe token transfer failed!"` — both scheduled (`0.0.11727657`) and direct. Paying the alias
+   `0x78fab3…1409` succeeds. Fix: `HederaSwapScheduler` resolves the alias via mirror
+   `/api/v1/accounts/{id}.evm_address`. Regression test in `test/adapters.test.ts`.
+2. **msg.sender of the scheduled ContractCall is the schedule creator** (operator `0x…b2f31e`), but the
+   HBAR value and fee were debited from the **payer** (treasury). The security property holds: no
+   treasury HBAR moves without the treasury's ScheduleSign. (Earlier INFERENCE "payer becomes
+   msg.sender" was wrong; the router does not use msg.sender's balance for `swapExactETHForTokens`
+   because value arrives with the call.)
+3. **USDC received is visible only in ERC-20 Transfer logs** (`/api/v1/contracts/results/logs`), not in
+   the transaction's `token_transfers`. `status()` now reads the logs. Regression test added.
