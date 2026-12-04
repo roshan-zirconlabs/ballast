@@ -86,6 +86,7 @@ button:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:4px 4px 0 
 button:active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 var(--line)}
 button:focus-visible{outline:3px solid var(--cob);outline-offset:3px}
 button.go{background:var(--ink);color:var(--bg)}
+button.demo-sign{background:color-mix(in srgb,var(--lem) 45%,var(--card));border-style:dashed;font-size:14px;min-height:40px;padding:8px 14px}
 button.sm{min-height:38px;padding:6px 14px;font-size:14px;border-width:2px;border-radius:12px;box-shadow:2px 2px 0 var(--line)}
 button:disabled{opacity:.45;cursor:not-allowed;transform:none}
 .faults button[aria-pressed=true]{background:var(--lem);color:#0d0d0d}

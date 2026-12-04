@@ -1,35 +1,84 @@
 /**
- * THE ONLY FILE that imports the live packages. Excluded from tsconfig and aliased in by
- * next.config.ts only when BALLAST_MODE=live and packages/{agents,hedera,ens} exist.
- *
- * Expected exports (contract proposed to the other sessions — adjust names at integration):
- *   @ballast/agents  createAgents(opts?)        → { reader: Reader; planner: Planner; challenger: Challenger }
- *   @ballast/hedera  createHedera(opts?)        → { priceFeed: PriceFeed; auditLog: AuditLog; scheduler: SwapScheduler;
- *                                                   topicId: string; treasuryId: string }
- *   @ballast/ens     createPolicyRegistry(opts?) → PolicyRegistry
- * All three read their own secrets from process.env on the server. Nothing here reaches the browser.
+ * THE ONLY FILE that imports the live packages (@ballast/agents, @ballast/hedera, @ballast/ens).
+ * Aliased in by next.config.ts only when BALLAST_MODE=live and the three packages exist.
+ * All secrets are read lazily from env at request time on the server; nothing here reaches the browser.
  */
-// @ts-nocheck — the packages do not exist on the web branch
-import { createAgents } from '@ballast/agents';
-import { createHedera } from '@ballast/hedera';
-import { createPolicyRegistry } from '@ballast/ens';
+import { MockPolicyRegistry, type PolicyRegistry } from '@ballast/core';
+import { agentsFromEnv, type Env } from '@ballast/agents';
+import {
+  buildScheduleSignTransaction,
+  createHederaAdapters,
+  loadConfig,
+  operatorClient,
+  scheduleSignBase64,
+} from '@ballast/hedera';
+import { createSepoliaRegistry, readEnsEnv } from '@ballast/ens';
 import type { LivePorts } from '../ports';
 
 export const LIVE_AVAILABLE = true;
 
-export async function createLivePorts(): Promise<LivePorts> {
-  const agents = await createAgents();
-  const hedera = await createHedera();
-  const policies = await createPolicyRegistry();
+function buildPolicyRegistry(env: Env): { policies: PolicyRegistry; ensConfigured: boolean } {
+  const rpcUrl = env.SEPOLIA_RPC_URL?.trim();
+  const parentName = env.ENS_PARENT_NAME?.trim();
+  if (!rpcUrl || !parentName) {
+    return { policies: new MockPolicyRegistry(), ensConfigured: false };
+  }
+  if (env === process.env) {
+    const ensEnv = readEnsEnv({ needManager: false });
+    return { policies: createSepoliaRegistry(ensEnv).registry, ensConfigured: true };
+  }
+  const rawKey = env.ENS_MANAGER_PRIVATE_KEY?.trim();
+  const managerKey = rawKey
+    ? ((rawKey.startsWith('0x') ? rawKey : `0x${rawKey}`) as `0x${string}`)
+    : undefined;
+  if (managerKey && !/^0x[0-9a-fA-F]{64}$/.test(managerKey)) {
+    throw new Error('ENS_MANAGER_PRIVATE_KEY is not a 32-byte hex key');
+  }
+  return {
+    policies: createSepoliaRegistry({ rpcUrl, parentName, managerKey }).registry,
+    ensConfigured: true,
+  };
+}
+
+export async function createLivePorts(env: Env = process.env): Promise<LivePorts> {
+  const agents = agentsFromEnv(env);
+  const cfg = loadConfig(env);
+  const hedera = createHederaAdapters(cfg);
+  const { policies, ensConfigured } = buildPolicyRegistry(env);
+
+  const demoTreasurySign =
+    env.BALLAST_DEMO_SIGNER === '1'
+      ? async (scheduleId: string): Promise<{ account: string; txId: string }> => {
+          const treasuryKey = env.HEDERA_TREASURY_KEY?.trim() || cfg.treasuryKey;
+          if (!treasuryKey) {
+            throw new Error('HEDERA_TREASURY_KEY is required when BALLAST_DEMO_SIGNER=1.');
+          }
+          const human = operatorClient({ ...cfg, operatorId: cfg.treasuryId, operatorKey: treasuryKey });
+          try {
+            const tx = buildScheduleSignTransaction({ scheduleId, payerAccountId: cfg.treasuryId });
+            const resp = await tx.execute(human);
+            await resp.getReceipt(human);
+            return { account: cfg.treasuryId, txId: resp.transactionId.toString() };
+          } finally {
+            human.close();
+          }
+        }
+      : undefined;
+
   return {
     reader: agents.reader,
     planner: agents.planner,
     challenger: agents.challenger,
+    llms: agents.llms,
     priceFeed: hedera.priceFeed,
     auditLog: hedera.auditLog,
-    scheduler: hedera.scheduler,
+    scheduler: hedera.swapScheduler,
     policies,
-    topicId: hedera.topicId ?? process.env.HEDERA_AUDIT_TOPIC_ID ?? null,
-    treasuryId: hedera.treasuryId ?? process.env.HEDERA_TREASURY_ID ?? null,
+    topicId: cfg.auditTopicId ?? null,
+    treasuryId: cfg.treasuryId,
+    ensConfigured,
+    buildScheduleSignBase64: (scheduleId: string) =>
+      scheduleSignBase64({ scheduleId, payerAccountId: cfg.treasuryId }),
+    ...(demoTreasurySign ? { demoTreasurySign } : {}),
   };
 }

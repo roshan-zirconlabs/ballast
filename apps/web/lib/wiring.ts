@@ -1,5 +1,5 @@
 import 'server-only';
-import { createMockPorts, MODE, type Ports } from './ports';
+import { createMockPorts, getMode, type Ports } from './ports';
 
 /**
  * Picks adapters by BALLAST_MODE (mock | live). Live adapters come from the
@@ -7,7 +7,7 @@ import { createMockPorts, MODE, type Ports } from './ports';
  * merged and BALLAST_MODE=live, otherwise a stub that throws a clear error.
  */
 export async function createPorts(): Promise<Ports> {
-  if (MODE === 'mock') return createMockPorts();
+  if (getMode() === 'mock') return createMockPorts();
   const live = await import('@ballast/live-adapters');
   const ports = await live.createLivePorts();
   return { ...ports, mode: 'live', demo: null };

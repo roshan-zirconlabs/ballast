@@ -20,7 +20,7 @@ if (liveWanted && !liveAvailable) {
 
 const config: NextConfig = {
   reactStrictMode: true,
-  transpilePackages: ['@ballast/core'],
+  transpilePackages: ['@ballast/core', '@ballast/agents', '@ballast/hedera', '@ballast/ens'],
   poweredByHeader: false,
   // Webpack (not Turbopack): @ballast/core imports its .ts files with .js extensions, which
   // needs resolve.extensionAlias. Scripts pass --webpack.

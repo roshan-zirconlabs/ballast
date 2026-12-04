@@ -55,15 +55,16 @@ export function useWallet(mode: Mode, cfg: { projectIdSet: boolean; treasuryId: 
   }, [mode]);
 
   /** Signs ScheduleSign in the wallet. Returns the tx id (live) or null (mock: server signs with the demo key). */
-  const signSchedule = useCallback(async (scheduleId: string): Promise<{ txId: string | null; account: string }> => {
+  const signSchedule = useCallback(async (txBase64: string | null): Promise<{ txId: string | null; account: string }> => {
     if (state.s !== 'connected') throw new Error('Wallet is not ready.');
     if (mode === 'mock') {
       await new Promise((r) => setTimeout(r, 700));
       if (flags.rejectNext) throw new Error('User rejected the request in the wallet (simulated).');
       return { txId: null, account: state.account };
     }
+    if (!txBase64) throw new Error('Missing unsigned ScheduleSign transaction.');
     const hp = await import('@/lib/wallet/hashpack');
-    return { txId: await hp.signSchedule(scheduleId), account: state.account };
+    return { txId: await hp.signSchedule(txBase64), account: state.account };
   }, [mode, state, flags.rejectNext]);
 
   return { state, connect, disconnect, signSchedule };

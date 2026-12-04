@@ -36,6 +36,8 @@ export interface Store {
   docs: SourceDoc[];
   obligations: Obligation[];
   plans: Map<string, Decision>;
+  provenance: Map<string, { reader: string; planner: string; challenger: string }>;
+  readerModel: string;
   execs: Map<string, ExecRecord>;
   tokens: Map<string, number>;
   nextToken: number;
@@ -66,6 +68,8 @@ async function freshStore(): Promise<Store> {
     docs: demoDocs.map((d) => ({ ...d })),
     obligations: [],
     plans: new Map(),
+    provenance: new Map(),
+    readerModel: ports.mode === 'mock' ? 'mock' : (ports.llms?.reader.id ?? 'unknown'),
     execs: new Map(),
     tokens: new Map(),
     nextToken: 42,
@@ -142,6 +146,7 @@ async function run(s: Store): Promise<void> {
   } else {
     try {
       s.obligations = await s.ports.reader.read(s.docs, day);
+      s.readerModel = s.ports.mode === 'mock' ? 'mock' : (s.ports.llms?.reader.id ?? 'unknown');
       s.errors.agents = null;
     } catch (e) {
       s.errors.agents = `Reader failed: ${msg(e)}`;
@@ -163,12 +168,20 @@ async function run(s: Store): Promise<void> {
     }
 
     let decision: Decision;
+    let plannerModel: string;
+    let challengerModel: string;
     try {
       const plan = await s.ports.planner.plan(o, m, day);
+      plannerModel = s.ports.mode === 'mock' ? 'mock' : (s.ports.llms?.planner.id ?? 'unknown');
       const challenger = s.policies.challenger;
       const challenge: Challenge = challenger?.status === 'active'
         ? await s.ports.challenger.challenge(o, plan, m, s.docs)
         : { veto: plan.verdict === 'convert', objections: ['challenger.ballast.eth is not active, so no second check ran. Convert is blocked until it is rehired.'] };
+      challengerModel = s.ports.mode === 'mock'
+        ? 'mock'
+        : challenger?.status === 'active'
+          ? (s.ports.llms?.challenger.id ?? 'unknown')
+          : 'revoked';
       decision = decide({ obligation: o, plan, challenge, market: m, policy: s.policies.planner, now: new Date() });
     } catch (e) {
       s.errors.agents = `Planning failed for ${o.payee}: ${msg(e)}`;
@@ -184,6 +197,7 @@ async function run(s: Store): Promise<void> {
     }
 
     s.plans.set(o.id, decision);
+    s.provenance.set(o.id, { reader: s.readerModel, planner: plannerModel, challenger: challengerModel });
     let hcs: HcsReceipt;
     try {
       hcs = await publish(s, { type: 'decision', decisionId: decision.id, hash: decision.hash, verdict: decision.finalVerdict, obligationId: o.id });
@@ -205,6 +219,7 @@ async function run(s: Store): Promise<void> {
           deadline: Math.floor((Date.now() + SCHEDULE_TTL_MS) / 1000),
           memo: `ballast ${decision.hash.slice(0, 16)}`,
         });
+        s.ports.scheduler.attachHcs?.(sched.scheduleId, hcs);
         rec.state = { s: 'scheduled', hcs, scheduleId: sched.scheduleId, expiresAt: sched.expiresAt };
         rec.locked = true;
         await publish(s, { type: 'scheduled', decisionId: decision.id, scheduleId: sched.scheduleId }).catch((e) => {
@@ -318,6 +333,58 @@ export async function demoSign(obligationId: string): Promise<ActionResult> {
     rec.signedBy = { account: s.ports.treasuryId ?? 'demo', txId: null };
     await refresh(s);
     return { ok: true };
+  });
+}
+
+/** Live mode: builds an unsigned ScheduleSign tx (base64) for HashPack to sign. */
+export type PrepareSignResult =
+  | { ok: true; txBase64: string; scheduleId: string }
+  | { ok: false; error: string };
+
+export async function prepareScheduleSign(obligationId: string): Promise<PrepareSignResult> {
+  return locked(async (s) => {
+    if (s.ports.mode !== 'live' || !s.ports.buildScheduleSignBase64) {
+      return { ok: false, error: 'Unsigned ScheduleSign builder is only available in live mode.' };
+    }
+    const rec = s.execs.get(obligationId);
+    if (!rec || (rec.state.s !== 'scheduled' && rec.state.s !== 'awaiting_signature')) {
+      return { ok: false, error: 'Nothing is waiting for a signature.' };
+    }
+    if (s.policies.planner?.status !== 'active') {
+      return { ok: false, error: 'The planner is revoked; the executor refuses this plan.' };
+    }
+    return {
+      ok: true,
+      txBase64: s.ports.buildScheduleSignBase64(rec.state.scheduleId),
+      scheduleId: rec.state.scheduleId,
+    };
+  });
+}
+
+/** Live mode (optional): server-side demo treasury key signer when BALLAST_DEMO_SIGNER=1. */
+export async function demoTreasurySign(obligationId: string): Promise<ActionResult> {
+  if (process.env.BALLAST_DEMO_SIGNER !== '1') {
+    return { ok: false, error: 'Demo treasury signer is disabled (set BALLAST_DEMO_SIGNER=1).' };
+  }
+  return locked(async (s) => {
+    if (s.ports.mode !== 'live' || !s.ports.demoTreasurySign) {
+      return { ok: false, error: 'Demo treasury signer is only available in live mode when BALLAST_DEMO_SIGNER=1.' };
+    }
+    const rec = s.execs.get(obligationId);
+    if (!rec || (rec.state.s !== 'scheduled' && rec.state.s !== 'awaiting_signature')) {
+      return { ok: false, error: 'Nothing is waiting for a signature.' };
+    }
+    if (s.policies.planner?.status !== 'active') {
+      return { ok: false, error: 'The planner is revoked; the executor refuses this plan.' };
+    }
+    try {
+      const { account, txId } = await s.ports.demoTreasurySign(rec.state.scheduleId);
+      rec.signedBy = { account, txId };
+      await refresh(s);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: `Demo treasury signing failed: ${msg(e)}` };
+    }
   });
 }
 
