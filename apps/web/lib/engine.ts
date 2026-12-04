@@ -13,7 +13,7 @@ import 'server-only';
  *  - A revoked planner invalidates any unsigned schedule it produced.
  */
 import {
-  auditConfirmation, daysUntil, decide, DEFAULT_LIMITS, demoDocs, demoPolicies,
+  auditConfirmation, daysUntil, decide, DEFAULT_LIMITS, limitsFromEnv, demoDocs, demoPolicies,
   type AgentPolicy, type AgentRole, type AuditMessage, type Challenge, type Decision,
   type ExecState, type HcsReceipt, type Limits, type MarketSnapshot, type Obligation, type SourceDoc,
 } from '@ballast/core';
@@ -23,22 +23,8 @@ import type { Ports } from './ports';
 export const ROLES: AgentRole[] = ['reader', 'challenger', 'planner'];
 const SCHEDULE_TTL_MS = 30 * 60_000;
 
-function parseNonNegLimit(raw: string | undefined, fallback: number): number {
-  if (raw === undefined || raw.trim() === '') return fallback;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : fallback;
-}
-
-/** Read treasury/risk limits from env at request time, falling back to DEFAULT_LIMITS on unset or invalid values. */
 export function readLimits(env: Record<string, string | undefined> = process.env): Limits {
-  return {
-    minHbarReserve: parseNonNegLimit(env.BALLAST_MIN_HBAR_RESERVE, DEFAULT_LIMITS.minHbarReserve),
-    maxUsdPerPlan: parseNonNegLimit(env.BALLAST_MAX_USD_PER_PLAN, DEFAULT_LIMITS.maxUsdPerPlan),
-    maxOracleAgeSec: parseNonNegLimit(env.BALLAST_MAX_ORACLE_AGE_SEC, DEFAULT_LIMITS.maxOracleAgeSec),
-    // capped at 10%: the calculator divides by (1 - slippage), so 10000 bps would size an unbounded swap
-    slippageBps: Math.min(parseNonNegLimit(env.BALLAST_SLIPPAGE_BPS, DEFAULT_LIMITS.slippageBps), 1000),
-    waitVolPct: parseNonNegLimit(env.BALLAST_WAIT_VOL_PCT, DEFAULT_LIMITS.waitVolPct),
-  };
+  return limitsFromEnv(env);
 }
 
 export interface ExecRecord {

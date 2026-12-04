@@ -8,6 +8,28 @@ export const DEFAULT_LIMITS: Limits = {
   waitVolPct: 4,
 };
 
+function envLimit(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+/**
+ * Limits from env (BALLAST_MIN_HBAR_RESERVE, BALLAST_MAX_USD_PER_PLAN, BALLAST_MAX_ORACLE_AGE_SEC,
+ * BALLAST_SLIPPAGE_BPS, BALLAST_WAIT_VOL_PCT). One source for the planner's facts and for decide(),
+ * so the AI and the code never reason about different limits. Invalid values fall back to defaults;
+ * slippage is capped at 1000 bps because sizing divides by (1 - slippage).
+ */
+export function limitsFromEnv(env: Record<string, string | undefined> = process.env): Limits {
+  return {
+    minHbarReserve: envLimit(env.BALLAST_MIN_HBAR_RESERVE, DEFAULT_LIMITS.minHbarReserve),
+    maxUsdPerPlan: envLimit(env.BALLAST_MAX_USD_PER_PLAN, DEFAULT_LIMITS.maxUsdPerPlan),
+    maxOracleAgeSec: envLimit(env.BALLAST_MAX_ORACLE_AGE_SEC, DEFAULT_LIMITS.maxOracleAgeSec),
+    slippageBps: Math.min(envLimit(env.BALLAST_SLIPPAGE_BPS, DEFAULT_LIMITS.slippageBps), 1000),
+    waitVolPct: envLimit(env.BALLAST_WAIT_VOL_PCT, DEFAULT_LIMITS.waitVolPct),
+  };
+}
+
 const TINYBARS_PER_HBAR = 100_000_000n;
 const USDC_UNITS = 1_000_000n;
 

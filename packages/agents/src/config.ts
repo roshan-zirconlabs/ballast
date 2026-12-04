@@ -1,3 +1,4 @@
+import { limitsFromEnv } from '@ballast/core';
 import type { Agents } from './pipeline.js';
 import { AnthropicLlm } from './llm.js';
 import { LlmReader } from './reader.js';
@@ -122,7 +123,7 @@ export function agentsFromEnv(env: Env = process.env, opts: AgentBuildOpts = {})
   };
   return {
     reader: new LlmReader(llms.reader),
-    planner: new LlmPlanner(llms.planner),
+    planner: new LlmPlanner(llms.planner, limitsFromEnv(env)),
     challenger: new LlmChallenger(llms.challenger),
     llms,
   };
