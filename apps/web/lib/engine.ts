@@ -35,7 +35,8 @@ export function readLimits(env: Record<string, string | undefined> = process.env
     minHbarReserve: parseNonNegLimit(env.BALLAST_MIN_HBAR_RESERVE, DEFAULT_LIMITS.minHbarReserve),
     maxUsdPerPlan: parseNonNegLimit(env.BALLAST_MAX_USD_PER_PLAN, DEFAULT_LIMITS.maxUsdPerPlan),
     maxOracleAgeSec: parseNonNegLimit(env.BALLAST_MAX_ORACLE_AGE_SEC, DEFAULT_LIMITS.maxOracleAgeSec),
-    slippageBps: parseNonNegLimit(env.BALLAST_SLIPPAGE_BPS, DEFAULT_LIMITS.slippageBps),
+    // capped at 10%: the calculator divides by (1 - slippage), so 10000 bps would size an unbounded swap
+    slippageBps: Math.min(parseNonNegLimit(env.BALLAST_SLIPPAGE_BPS, DEFAULT_LIMITS.slippageBps), 1000),
     waitVolPct: parseNonNegLimit(env.BALLAST_WAIT_VOL_PCT, DEFAULT_LIMITS.waitVolPct),
   };
 }

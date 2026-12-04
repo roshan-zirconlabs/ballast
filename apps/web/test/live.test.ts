@@ -573,3 +573,11 @@ describe('limits env configuration', () => {
     expect(['scheduled', 'awaiting_signature']).toContain(withLowReserve.obligations[0]?.exec.phase);
   });
 });
+
+describe('readLimits slippage cap', () => {
+  it('caps slippage at 1000 bps so swap sizing stays bounded', async () => {
+    const { readLimits } = await import('../lib/engine');
+    expect(readLimits({ BALLAST_SLIPPAGE_BPS: '10000' }).slippageBps).toBe(1000);
+    expect(readLimits({ BALLAST_SLIPPAGE_BPS: '50' }).slippageBps).toBe(50);
+  });
+});
