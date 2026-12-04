@@ -121,3 +121,19 @@ Read-only paths were run live on 2026-12-04 without keys:
    because value arrives with the call.)
 3. **USDC received is visible only in ERC-20 Transfer logs** (`/api/v1/contracts/results/logs`), not in
    the transaction's `token_transfers`. `status()` now reads the logs. Regression test added.
+
+## HCS-14 — Universal Agent ID (UAID)
+
+Checked 2026-12-04. Standard status: **Draft** (Hashgraph Online / Hiero Consensus Specifications).
+
+| Item | Fact | Kind | Source |
+|---|---|---|---|
+| Standard & status | HCS-14 Universal Agent ID (UAID) Standard — **Draft**; defines globally unique, self-describing W3C DID-compatible identifiers for AI agents | FACT | https://hol.org/docs/standards/hcs-14 |
+| Dual target methods | `uaid:aid:{id};{params}` (deterministic hash of canonical metadata, for agents without an existing W3C DID) and `uaid:did:{method-id};{params}` (wraps an existing self-sovereign DID) | FACT | https://hol.org/docs/standards/hcs-14 |
+| Canonical input fields (`uaid:aid`) | Required fields: `registry`, `name`, `version`, `protocol`, `nativeId`, `skills` (numeric array; `[0–39]` HCS-14 core skills or `[100+]` OASF skills, `[40–99]` reserved; `[]` permitted) | FACT | https://hol.org/docs/standards/hcs-14 |
+| Normalization & canonical JSON | Trim all strings; lowercase `registry` and `protocol`; sort `skills` numerically ascending; serialize JSON with keys sorted lexicographically (`name`, `nativeId`, `protocol`, `registry`, `skills`, `version`), compact (no whitespace) | FACT | https://hol.org/docs/standards/hcs-14 |
+| Hash & encoding (`uaid:aid`) | `SHA-384` over the UTF-8 canonical JSON string, encoded with **Base58** (Bitcoin alphabet) | FACT | https://hol.org/docs/standards/hcs-14 |
+| Parameter order | Exact sequence: `uid`, `registry`, `proto`, `nativeId`, optional `domain` (`uid` is required and defaults to `"0"` if not applicable) | FACT | https://hol.org/docs/standards/hcs-14 |
+| Hedera `nativeId` format | `hedera:testnet:0.0.<id>` (e.g., `hedera:testnet:0.0.11727646`) | FACT | https://hol.org/docs/standards/hcs-14 |
+| On-chain publishing | HCS-14 itself does **not** require an on-chain transaction to compute or verify a `uaid:aid`; on Hedera, on-chain profile/topic registration is handled by companion standards (HCS-11 account-memo profiles, HCS-10 inbound/outbound topics) or the HOL Registry Broker. Ballast can optionally record its three UAIDs on its HCS audit topic (`0.0.11727647`). | FACT | https://hol.org/docs/standards/hcs-14 · https://hol.org/docs/standards/hcs-11 · https://hol.org/docs/standards/hcs-10 |
+| Official SDK | `@hashgraphonline/standards-sdk` (latest on npm: `0.1.192`; also published as `@hol-org/standards-sdk`), exposing `HCS14Client` / `createUaid(...)`. Not added as a dependency here; `src/identity.ts` implements the `uaid:aid` spec directly with `node:crypto`. | FACT | https://github.com/hashgraph-online/standards-sdk · https://www.npmjs.com/package/@hashgraphonline/standards-sdk |

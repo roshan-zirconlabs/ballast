@@ -8,3 +8,4 @@ export * from './swapScheduler.js';
 export * from './priceFeed.js';
 export * from './scheduleSign.js';
 export * from './factory.js';
+export * from './identity.js';

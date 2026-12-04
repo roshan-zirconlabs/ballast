@@ -15,7 +15,8 @@
     "spike": "tsx scripts/spike.ts",
     "sign": "tsx scripts/sign.ts",
     "status": "tsx scripts/status.ts",
-    "direct": "tsx scripts/direct.ts"
+    "direct": "tsx scripts/direct.ts",
+    "identity": "tsx scripts/identity.ts"
   },
   "dependencies": {
     "@ballast/core": "workspace:*",
