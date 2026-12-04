@@ -47,6 +47,8 @@ import {
   opType,
 } from './roles.js';
 
+const DECODE_ERROR_ABI = [...ALL_ERROR_ABI, ...ballastPolicyGateAbi] as const;
+
 export interface Signer {
   /** Must carry a local account (private-key account); its key never leaves viem. */
   wallet: WalletClient;
@@ -326,7 +328,7 @@ export class FleetGovernance {
   }
 
   private outcome(hash: Hex, receipt: TransactionReceipt): Outcome {
-    const mine = readInnerOutcomes(receipt, { address: this.cfg.account, abi: ALL_ERROR_ABI });
+    const mine = readInnerOutcomes(receipt, { address: this.cfg.account, abi: DECODE_ERROR_ABI });
     const terminal = mine[mine.length - 1];
     if (terminal) {
       return {
@@ -349,7 +351,7 @@ export class FleetGovernance {
       });
       return { errorName: 'Unknown', args: {}, message: 'replay did not revert (state changed since)' };
     } catch (err) {
-      const e = explainError(err, { abi: ALL_ERROR_ABI });
+      const e = explainError(err, { abi: DECODE_ERROR_ABI });
       return { errorName: e.errorName, args: e.args, message: e.message };
     }
   }
@@ -364,8 +366,6 @@ function validateChange(c: PolicyChange): void {
 /** txId of the TransactionEvent this account emitted (used when the record is still PENDING). */
 function pendingTxId(receipt: TransactionReceipt, account: Address): bigint | null {
   // TransactionEvent(uint256 indexed txId, bytes4 indexed functionHash, uint8 status, address indexed requester, ...)
-  const TOPIC = '0x' as Hex;
-  void TOPIC;
   for (const log of receipt.logs) {
     if (log.address.toLowerCase() !== account.toLowerCase()) continue;
     if (log.topics.length === 4 && log.topics[0] === TRANSACTION_EVENT_TOPIC) return BigInt(log.topics[1]!);
