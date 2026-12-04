@@ -1,4 +1,5 @@
 import type { AgentPolicy, AgentRole } from '@ballast/core';
+import { AGENT_CONTEXT_KEY } from './standards.js';
 
 /** Roles Ballast publishes on ENS. */
 export const ROLES: readonly AgentRole[] = ['reader', 'challenger', 'planner'] as const;
@@ -12,7 +13,7 @@ export const KEYS = {
   manager: 'ballast.manager',
   description: 'description', // ENSIP-5 global
   url: 'url', // ENSIP-5 global
-  agentContext: 'agent-context', // ENSIP-26
+  agentContext: AGENT_CONTEXT_KEY, // ENSIP-26
 } as const;
 
 /** Keys the executor needs to build a policy. All must be present and valid. */

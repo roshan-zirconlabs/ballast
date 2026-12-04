@@ -16,7 +16,8 @@ import { getEnsAddress, getEnsResolver, getEnsText, readContract } from 'viem/ac
 import { namehash, normalize, packetToBytes } from 'viem/ens';
 import { COIN_TYPE_ETH, permissionedResolverAbi } from './abi.js';
 import { KEYS, POLICY_KEYS, agentEnsName, policyToTexts, textsToPolicy } from './records.js';
-import { dataResolverAbi } from './v2.js';
+import { agentProfileTexts, ownedAccountData, type OwnedAccountInput } from './standards.js';
+import { RESOLVER_ROLES, dataResolverAbi, permissionedResolverAdminAbi } from './v2.js';
 import { eoaSender, type TxSender } from './tx.js';
 
 type ReadClient = Client<Transport, Chain | undefined>;
@@ -57,6 +58,37 @@ export interface RecordSet {
   address?: Address;
 }
 
+export interface AgentWriteInput extends RecordSet {
+  policy: AgentPolicy;
+  /** ENSIP-5 `description` */
+  description?: string;
+  /** ENSIP-5 `url` */
+  url?: string;
+  /** ENSIP-26 `agent-context` */
+  agentContext?: string;
+  /** ENSIP-26 `agent-endpoint[<protocol>]` */
+  endpoints?: Parameters<typeof agentProfileTexts>[0]['endpoints'];
+  /** ENSIP-28 listings, each with a signed consent proof */
+  ownedAccounts?: readonly OwnedAccountInput[];
+}
+
+/** Policy + optional profile/account records. `manager` is written into `ballast.manager`. */
+export function agentRecords(input: AgentWriteInput, manager: Address): RecordSet {
+  const texts: Record<string, string> = {
+    ...input.texts,
+    ...policyToTexts(input.policy),
+    [KEYS.manager]: manager,
+    ...agentProfileTexts({
+      description: input.description,
+      url: input.url,
+      agentContext: input.agentContext,
+      endpoints: input.endpoints,
+    }),
+  };
+  const data = { ...input.data, ...ownedAccountData(input.ownedAccounts ?? []) };
+  return { texts, data: Object.keys(data).length ? data : undefined, address: input.address };
+}
+
 /** Encode PermissionedResolver setter calls for one name (DNS-encoded, per ENSv2). */
 export function encodeRecordCalls(name: string, r: RecordSet): Hex[] {
   const dnsName = toHex(packetToBytes(normalize(name)));
@@ -75,6 +107,47 @@ export function encodeRecordCalls(name: string, r: RecordSet): Hex[] {
 
 export function encodeMulticall(calls: Hex[]): Hex {
   return encodeFunctionData({ abi: permissionedResolverAbi, functionName: 'multicall', args: [calls] });
+}
+
+function firstLine(err: unknown): string {
+  return err instanceof Error ? err.message.split('\n')[0]! : String(err);
+}
+
+/**
+ * Manager check before any send. Reads `hasRootRoles` on the resolver (ENSv2 EAC view;
+ * false means the account is not the root setter, it does not revert). A failed read
+ * also refuses — we never send and hope the transaction reverts.
+ */
+export async function assertMayWrite(
+  client: ReadClient,
+  resolver: Address,
+  account: Address,
+  name: string,
+  records: RecordSet,
+): Promise<void> {
+  let bitmap = 0n;
+  if (records.texts && Object.keys(records.texts).length > 0) bitmap |= RESOLVER_ROLES.SET_TEXT;
+  if (records.address) bitmap |= RESOLVER_ROLES.SET_ADDRESS;
+  if (records.data && Object.keys(records.data).length > 0) bitmap |= RESOLVER_ROLES.SET_DATA;
+  if (bitmap === 0n) return;
+  let allowed = false;
+  try {
+    allowed = await readContract(client, {
+      address: resolver,
+      abi: permissionedResolverAdminAbi,
+      functionName: 'hasRootRoles',
+      args: [bitmap, account],
+    });
+  } catch (err) {
+    throw new Error(
+      `resolver ${resolver} refused the write from ${account} for ${name}: owner/manager read failed (${firstLine(err)})`,
+    );
+  }
+  if (!allowed) {
+    throw new Error(
+      `resolver ${resolver} refused the write from ${account} for ${name}: account is not owner/manager (hasRootRoles false)`,
+    );
+  }
 }
 
 const universalResolverAbi = [
@@ -199,25 +272,26 @@ export class EnsPolicyRegistry implements PolicyRegistry {
     return this.writeRecords(role, { texts: { [KEYS.status]: 'active', [KEYS.updatedAt]: new Date(this.now()).toISOString() } });
   }
 
-  /** Manager-only: policy plus any extra records in one transaction. */
-  async writeAgent(input: { policy: AgentPolicy } & RecordSet): Promise<string> {
+  /** Manager-only: policy plus optional ENSIP-5/26 text and ENSIP-28 account data, in one transaction. */
+  async writeAgent(input: AgentWriteInput): Promise<string> {
     const { policy } = input;
     const ens = this.ensName(policy.role);
     if (normalize(policy.ens) !== ens) {
       throw new Error(`policy.ens ${policy.ens} does not match ${ens} (parent ${this.parentName})`);
     }
-    const texts = { ...input.texts, ...policyToTexts(policy), [KEYS.manager]: this.requireSender().address };
-    return this.writeRecords(policy.role, { texts, data: input.data, address: input.address });
+    return this.writeRecords(policy.role, agentRecords(input, this.requireSender().address));
   }
 
   /** Records for a role in one multicall on the resolver that serves the name. */
   async writeRecords(role: AgentRole, r: RecordSet): Promise<Hash> {
     const sender = this.requireSender();
     const resolver = await this.resolverFor(role);
+    const name = this.ensName(role);
+    await assertMayWrite(this.client, resolver, sender.address, name, r);
     const { hash } = await sender.send({
       to: resolver,
-      data: encodeMulticall(encodeRecordCalls(this.ensName(role), r)),
-      label: `${this.ensName(role)}: write ${Object.keys(r.texts ?? {}).join(', ')}`,
+      data: encodeMulticall(encodeRecordCalls(name, r)),
+      label: `${name}: write ${Object.keys(r.texts ?? {}).join(', ')}`,
     });
     this.invalidate(role);
     return hash;
