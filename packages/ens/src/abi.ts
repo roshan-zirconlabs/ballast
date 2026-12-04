@@ -29,6 +29,17 @@ export const permissionedResolverAbi = [
   },
   {
     type: 'function',
+    name: 'setData',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'name', type: 'bytes' },
+      { name: 'key', type: 'string' },
+      { name: 'value', type: 'bytes' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
     name: 'multicall',
     stateMutability: 'nonpayable',
     inputs: [{ name: 'calls', type: 'bytes[]' }],
