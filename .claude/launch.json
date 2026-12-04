@@ -6,6 +6,11 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@ballast/web", "dev"],
       "port": 3100
+    },
+    {
+      "name": "ballast-web-live-attach",
+      "url": "http://localhost:3100",
+      "port": 3100
     }
   ]
 }

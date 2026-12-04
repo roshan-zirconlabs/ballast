@@ -14,8 +14,26 @@ import {
 } from '@ballast/hedera';
 import { createSepoliaRegistry, readEnsEnv } from '@ballast/ens';
 import type { LivePorts } from '../ports';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 export const LIVE_AVAILABLE = true;
+
+/**
+ * Non-secret settings (account ids, topic id, RPC URLs) live in the repo-root .env.local, which
+ * Next.js does not read (it only loads apps/web/.env*). Load it once without overriding anything
+ * already in the environment, so keys injected by the vault runner (with-keys.sh) always win.
+ */
+let rootEnvLoaded = false;
+function loadRootEnv(): void {
+  if (rootEnvLoaded) return;
+  rootEnvLoaded = true;
+  const path = process.env.BALLAST_ENV_FILE || resolve(process.cwd(), '../../.env.local');
+  if (!existsSync(path)) return;
+  const before = { ...process.env };
+  process.loadEnvFile(path);
+  for (const [k, v] of Object.entries(before)) if (v !== undefined) process.env[k] = v;
+}
 
 function buildPolicyRegistry(env: Env): { policies: PolicyRegistry; ensConfigured: boolean } {
   const rpcUrl = env.SEPOLIA_RPC_URL?.trim();
@@ -41,6 +59,7 @@ function buildPolicyRegistry(env: Env): { policies: PolicyRegistry; ensConfigure
 }
 
 export async function createLivePorts(env: Env = process.env): Promise<LivePorts> {
+  if (env === process.env) loadRootEnv(); // tests pass their own env object
   const agents = agentsFromEnv(env);
   const cfg = loadConfig(env);
   const hedera = createHederaAdapters(cfg);

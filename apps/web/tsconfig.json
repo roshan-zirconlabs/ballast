@@ -28,7 +28,7 @@
         "./*"
       ],
       "@ballast/live-adapters": [
-        "./lib/live/stub.ts"
+        "./lib/live/adapters.ts"
       ]
     }
   },

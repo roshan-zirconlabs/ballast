@@ -208,7 +208,7 @@ function ThemeToggle() {
 
 function Banners({ view, stale }: { view: DeskView; stale: boolean }) {
   const b: { cls: string; title: string; text: string }[] = [];
-  if (view.errors.live) b.push({ cls: 'bad', title: 'Live adapters missing.', text: view.errors.live });
+  if (view.errors.live) b.push({ cls: 'bad', title: 'Live mode could not start.', text: view.errors.live });
   if (view.errors.rpc) b.push({ cls: 'bad', title: 'RPC error.', text: `${view.errors.rpc} No prices, so nothing new is decided or scheduled.` });
   if (view.market?.stale) b.push({ cls: 'warn', title: 'Oracle price is stale.', text: `Last Chainlink update ${Math.round(view.market.oracleAgeSec / 60)} min ago. Conversions are held until it updates.` });
   if (view.errors.agents) b.push({ cls: 'warn', title: 'Agents.', text: view.errors.agents });
