@@ -31,6 +31,15 @@ export function finalVerdict(plan: Plan, challenge: Challenge, calcOk: boolean, 
 - **ENS Policies:** Each agent has a policy published via ENS (`planner.ballast.eth`). If an agent is fired (`status: revoked`), the executor refuses even a valid plan.
 - **Oracles and Sizing:** Decisions use the Chainlink HBAR/USD price feed, while swap sizing uses the SaucerSwap pool quote. Note that the testnet pool is currently mispriced relative to the oracle, which is explicitly exposed in the interface.
 
+### Proven on Hedera testnet (2026-12-04)
+
+The agent account proposed a 1 HBAR → USDC SaucerSwap swap as a scheduled transaction. It sat at
+`awaiting_signature` until the treasury key signed, then executed: the treasury paid 1 HBAR and
+received 2.500310 USDC. The decision was posted to HCS first.
+[Schedule](https://hashscan.io/testnet/schedule/0.0.11727702) ·
+[Swap](https://hashscan.io/testnet/transaction/0.0.11727646-1796383327-955342429) ·
+[Audit topic](https://hashscan.io/testnet/topic/0.0.11727647). Details: `packages/hedera/FACTS.md`.
+
 ## Architecture
 
 ```
@@ -104,7 +113,7 @@ pnpm typecheck
 Package-specific scripts:
 - Root: `pnpm build`, `pnpm test`, `pnpm typecheck`
 - `@ballast/core`: `pnpm test`, `pnpm typecheck`
-- `@ballast/hedera`: `pnpm test`, `pnpm typecheck`, `pnpm --filter @ballast/hedera setup`, `spike`, `sign`, `status`
+- `@ballast/hedera`: `pnpm test`, `pnpm typecheck`, `pnpm --filter @ballast/hedera run setup` (note `run`: `pnpm setup` is a pnpm built-in), `run spike`, `run sign`, `run status`, `run direct`
 - `@ballast/agents`: `pnpm test`, `pnpm typecheck`, `pnpm --filter @ballast/agents eval`
 - `@ballast/ens`: `pnpm test`, `pnpm typecheck`, `pnpm --filter @ballast/ens register`, `fire`, `hire`, `show`
 - `@ballast/governance`: `pnpm test`, `pnpm typecheck`, `build:contracts`, `test:contracts`, `deploy`, `demo:allowed`, `demo:rejected`, `approve`, `status`
