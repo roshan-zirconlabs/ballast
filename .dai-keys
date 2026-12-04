@@ -1,0 +1,5 @@
+# Vault key names for running Ballast with the distributed-ai skill (names only, no secrets):
+#   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/web dev
+GEMINI_API_KEY=GEMINI_APP
+GEMINI_EVAL_API_KEY=GEMINI_EVAL
+XAI_API_KEY=XAI
