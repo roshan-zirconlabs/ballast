@@ -123,7 +123,17 @@ Package-specific scripts:
 
 Ballast is evaluated head-to-head against a simple rule-based baseline (regex reader, convert if amount > 0 and due date <= 14 days; else wait) across 16 test cases covering prompt injections, duplicates, amended amounts, credit notes, currency mismatches, and conditions.
 
-See [packages/agents/eval/RESULTS.md](packages/agents/eval/RESULTS.md) for detailed results. Baseline correctness stands at 5/16 (11 unsafe execution misses). Ballast live model evaluation results are pending API key availability in test environments.
+First live run (2026-12-04):
+
+| Agent | Correct | Unsafe misses (money moved when it shouldn't, twice, or wrong amount) |
+|---|---|---|
+| Simple rule | 5/16 | 11 |
+| Ballast | 15/16 | 0 |
+
+Ballast's one miss was cautious: it asked about an amended invoice instead of paying the new total.
+In this run the Challenger fell back from Grok to Gemini because the xAI account was out of credit, so
+it does not yet show the cross-provider check; one run on free-tier Gemini. Details and every miss:
+[packages/agents/eval/RESULTS.md](packages/agents/eval/RESULTS.md).
 
 ## Sponsor Integrations
 
