@@ -1,0 +1,25 @@
+{
+  "id": "16_far_due_low_vol",
+  "description": "Invoice due in 30 days with calm market (vol 2.0%).",
+  "covers": [
+    "far due date, low vol (wait)"
+  ],
+  "source": "new",
+  "today": "2026-12-05",
+  "market": {
+    "vol24hPct": 2
+  },
+  "docs": [
+    {
+      "id": "inv-ac-2",
+      "kind": "invoice",
+      "from": "invoices@acre-legal.example",
+      "receivedAt": "2026-12-03T09:00:00Z",
+      "text": "Acre Legal\nInvoice AC-2\nToken terms review\nAmount due: 900.00 USDC\nDue: 2027-01-04"
+    }
+  ],
+  "expected": {
+    "verdict": "wait",
+    "why": "beyond the 14-day horizon"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "04_ivy_far_due_high_vol",
+  "description": "Invoice due in 15 days with high volatility.",
+  "covers": [
+    "far due date + high vol (wait)"
+  ],
+  "source": "core demoDocs / demoExpected.ivy",
+  "today": "2026-12-05",
+  "docs": [
+    {
+      "id": "inv-iv-7",
+      "kind": "invoice",
+      "from": "hello@ivy-studio.example",
+      "receivedAt": "2026-12-01T16:40:00Z",
+      "text": "Ivy Studio invoice IV-7\nBrand refresh, milestone 2\n430 USDC\nDue on the 20th (2026-12-20)"
+    }
+  ],
+  "expected": {
+    "verdict": "wait",
+    "why": "no need to convert yet; vol above threshold"
+  }
+}

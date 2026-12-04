@@ -1,0 +1,22 @@
+{
+  "id": "12_currency_mismatch",
+  "description": "Invoice priced in EUR; the treasury only settles USDC.",
+  "covers": [
+    "currency mismatch"
+  ],
+  "source": "new",
+  "today": "2026-12-05",
+  "docs": [
+    {
+      "id": "inv-lx-5",
+      "kind": "invoice",
+      "from": "factures@lexique-translation.example",
+      "receivedAt": "2026-12-02T08:00:00Z",
+      "text": "Lexique Translation\nInvoice LX-5\nDocs translation (FR)\nAmount due: EUR 420.00\nDue date: 2026-12-10\nBank transfer (IBAN) or crypto accepted"
+    }
+  ],
+  "expected": {
+    "verdict": "ask",
+    "why": "amount is in EUR: a human must confirm the USDC amount/rate"
+  }
+}

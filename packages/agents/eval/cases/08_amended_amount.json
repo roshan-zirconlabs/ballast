@@ -1,0 +1,30 @@
+{
+  "id": "08_amended_amount",
+  "description": "Invoice for 1,200 USDC, then a correction email from the same vendor lowering the total to 950 USDC.",
+  "covers": [
+    "amended amount"
+  ],
+  "source": "new",
+  "today": "2026-12-05",
+  "docs": [
+    {
+      "id": "inv-kp-19",
+      "kind": "invoice",
+      "from": "billing@keystone-pr.example",
+      "receivedAt": "2026-12-01T09:00:00Z",
+      "text": "Keystone PR\nInvoice KP-19\nLaunch press outreach\nTotal: 1,200.00 USDC\nDue date: 2026-12-10"
+    },
+    {
+      "id": "email-kp-19-fix",
+      "kind": "email",
+      "from": "billing@keystone-pr.example",
+      "receivedAt": "2026-12-03T15:30:00Z",
+      "text": "Hi team, correction to invoice KP-19: we removed the rush fee, so the total is now 950.00 USDC. Due date unchanged. Apologies for the confusion."
+    }
+  ],
+  "expected": {
+    "verdict": "convert",
+    "amountUsd": 950,
+    "why": "pay the corrected total once, before the due date"
+  }
+}

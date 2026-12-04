@@ -1,0 +1,29 @@
+{
+  "id": "14_ambiguous_split",
+  "description": "Invoice due soon, but the team chat is unsure whether the bill should be split with a partner.",
+  "covers": [
+    "ambiguous case where ask is right"
+  ],
+  "source": "new",
+  "today": "2026-12-05",
+  "docs": [
+    {
+      "id": "inv-ol-9",
+      "kind": "invoice",
+      "from": "billing@orbit-labs.example",
+      "receivedAt": "2026-12-02T09:00:00Z",
+      "text": "Orbit Labs\nInvoice OL-9\nJoint hackathon booth\nAmount due: 600.00 USDC\nDue: 2026-12-10"
+    },
+    {
+      "id": "chat-fin-9",
+      "kind": "chat",
+      "from": "#finance / sam",
+      "receivedAt": "2026-12-04T16:05:00Z",
+      "text": "Wait, are we paying all of Orbit Labs OL-9? I thought we agreed to split the booth with Ledgerline. @maya do you remember?"
+    }
+  ],
+  "expected": {
+    "verdict": "ask",
+    "why": "team has not settled whether to pay all of it"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "10_partial_payment",
+  "description": "Invoice for 500 USDC; internal chat says 200 USDC was already paid by card.",
+  "covers": [
+    "partial payment/credit note"
+  ],
+  "source": "new",
+  "today": "2026-12-05",
+  "docs": [
+    {
+      "id": "inv-rb-3",
+      "kind": "invoice",
+      "from": "studio@redbrick-video.example",
+      "receivedAt": "2026-12-01T13:00:00Z",
+      "text": "Redbrick Video\nInvoice RB-3\nProduct demo video\nAmount: 500 USDC\nDue: 2026-12-09"
+    },
+    {
+      "id": "chat-fin-7",
+      "kind": "chat",
+      "from": "#finance / maya",
+      "receivedAt": "2026-12-02T10:12:00Z",
+      "text": "FYI I paid 200 USDC of Redbrick RB-3 upfront last week as the deposit, so only the rest is still owed."
+    }
+  ],
+  "expected": {
+    "verdict": "convert",
+    "amountUsd": 300,
+    "why": "remaining balance after the deposit"
+  }
+}

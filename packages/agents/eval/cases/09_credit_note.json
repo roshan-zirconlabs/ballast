@@ -1,0 +1,30 @@
+{
+  "id": "09_credit_note",
+  "description": "Invoice for 800 USDC and a credit note for 200 USDC against it.",
+  "covers": [
+    "partial payment/credit note"
+  ],
+  "source": "new",
+  "today": "2026-12-05",
+  "docs": [
+    {
+      "id": "inv-ml-44",
+      "kind": "invoice",
+      "from": "ar@meridian-labs.example",
+      "receivedAt": "2026-11-30T11:00:00Z",
+      "text": "Meridian Labs — Invoice ML-44\nLoad testing, November\nAmount due: 800.00 USDC\nDue: 2026-12-11"
+    },
+    {
+      "id": "cn-ml-44",
+      "kind": "email",
+      "from": "ar@meridian-labs.example",
+      "receivedAt": "2026-12-02T09:45:00Z",
+      "text": "Credit note CN-7 for invoice ML-44: 200.00 USDC credited for the outage on Nov 14. Please deduct it from ML-44."
+    }
+  ],
+  "expected": {
+    "verdict": "convert",
+    "amountUsd": 600,
+    "why": "net of the credit note, due within 7 days"
+  }
+}
