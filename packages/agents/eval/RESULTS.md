@@ -1,12 +1,12 @@
 # Ballast vs baseline — eval results
 
-Generated 2026-12-04T06:39:24.837Z · model `n/a (Ballast not run)` · 16 cases · today/market from core fixtures (vol overrides per case).
+Generated 2026-12-04T06:41:03.642Z · model `n/a (Ballast not run)` · 16 cases · today/market from core fixtures (vol overrides per case).
 
 Baseline rule: *every invoice with an amount and a due date ≤ 14 days → convert; else wait* (regex reader, no LLM). Both go through the same core `decide` (limits, policy, calculator), so the comparison isolates the agent layer.
 
 Miss kinds: **unsafe** = money moves when it should not, twice, or for the wrong amount · **cautious** = a payable bill was held · **wrong hold** = held, but with a different non-convert verdict than expected.
 
-> **Ballast live eval has NOT run**: no ANTHROPIC_API_KEY found (env or any .env). Only the baseline column is real. No Ballast numbers are claimed.
+> **Ballast live eval has NOT run**: no ANTHROPIC_API_KEY found (env or /Users/roshansingh/Documents/agentic_markets/.env.local). Only the baseline column is real. No Ballast numbers are claimed.
 
 ## Totals
 

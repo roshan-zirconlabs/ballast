@@ -30,9 +30,13 @@ API calls use `client.beta.messages.create` with `output_config.format` (JSON sc
 ## Eval
 
 ```bash
-pnpm --filter @ballast/agents eval                 # baseline + Ballast (needs ANTHROPIC_API_KEY in env or .env)
+pnpm --filter @ballast/agents eval                 # baseline + Ballast (needs ANTHROPIC_API_KEY)
 pnpm --filter @ballast/agents eval --baseline-only
 ```
+
+Credentials: `ANTHROPIC_API_KEY` / `BALLAST_MODEL` from the environment, else from `$BALLAST_ENV_FILE`, else `/Users/roshansingh/Documents/agentic_markets/.env.local`, else `./.env` (values are never printed).
+
+How each role decides, and where code overrides the LLMs: [DECISIONS.md](DECISIONS.md).
 
 16 cases in `eval/cases/*.json` (6 from the core demo fixtures, 10 new). Writes `eval/results.json` and `eval/RESULTS.md` (per-case table, totals, every miss). Scoring (`eval/score.ts`): all obligations in a case concern one bill; >1 convert = double payment; a convert must match the expected amount. Misses are classed **unsafe** (money moves wrongly), **cautious** (payable bill held) or **wrong hold**.
 

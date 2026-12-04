@@ -17,19 +17,23 @@ import { EvalCaseZ, score, type EvalCase, type Score } from './score.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Load ANTHROPIC_API_KEY / BALLAST_MODEL from the nearest .env upward. Never prints values. */
+/** Shared credentials file for the project (outside every worktree). */
+export const DEFAULT_ENV_FILE = '/Users/roshansingh/Documents/agentic_markets/.env.local';
+
+/**
+ * Load ANTHROPIC_API_KEY / BALLAST_MODEL (values already in the environment win).
+ * Order: $BALLAST_ENV_FILE, else DEFAULT_ENV_FILE, else ./.env. Never prints values.
+ */
 function loadEnv(): string | null {
-  for (let d = here; ; d = dirname(d)) {
-    const p = join(d, '.env');
-    if (existsSync(p)) {
-      for (const line of readFileSync(p, 'utf8').split('\n')) {
-        const m = line.match(/^\s*(ANTHROPIC_API_KEY|BALLAST_MODEL)\s*=\s*(.*?)\s*$/);
-        if (m && m[2] && !process.env[m[1]!]) process.env[m[1]!] = m[2].replace(/^["']|["']$/g, '');
-      }
-      return p;
-    }
-    if (dirname(d) === d) return null;
+  const candidates = [process.env.BALLAST_ENV_FILE, DEFAULT_ENV_FILE, resolve(process.cwd(), '.env')].filter((p): p is string => !!p);
+  const p = candidates.find((c) => existsSync(c));
+  if (!p) return null;
+  for (const line of readFileSync(p, 'utf8').split('\n')) {
+    const m = line.match(/^\s*(?:export\s+)?(ANTHROPIC_API_KEY|BALLAST_MODEL)\s*=\s*(.*?)\s*$/);
+    const val = m?.[2]?.replace(/^["']|["']$/g, '');
+    if (m && val && !process.env[m[1]!]) process.env[m[1]!] = val;
   }
+  return p;
 }
 
 function loadCases(): EvalCase[] {
