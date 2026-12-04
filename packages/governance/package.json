@@ -1,0 +1,28 @@
+{
+  "name": "@ballast/governance",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p .",
+    "build:contracts": "cd contracts && forge build && cd .. && tsx scripts/build-gate.ts",
+    "test:contracts": "cd contracts && forge test",
+    "deploy": "tsx scripts/deploy.ts",
+    "demo:allowed": "tsx scripts/demo-allowed.ts",
+    "demo:rejected": "tsx scripts/demo-rejected.ts",
+    "approve": "tsx scripts/approve.ts",
+    "status": "tsx scripts/status.ts"
+  },
+  "dependencies": {
+    "@bloxchain/contracts": "2.0.0",
+    "@bloxchain/sdk": "2.0.2",
+    "viem": "2.58.8"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
+  }
+}
