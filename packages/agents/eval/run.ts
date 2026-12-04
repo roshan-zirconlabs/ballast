@@ -3,16 +3,18 @@
  * both through core `decide` with mock market + policies. Writes eval/results.json and
  * eval/RESULTS.md. Cases are never tuned to the result; misses are reported as they are.
  *
- *   pnpm --filter @ballast/agents eval            # baseline + Ballast (needs ANTHROPIC_API_KEY)
+ *   pnpm --filter @ballast/agents eval              # baseline + Ballast (multi-provider, per-role chains)
+ *   pnpm --filter @ballast/agents eval --ablation   # + Ballast with every role on the reader's chain
  *   pnpm --filter @ballast/agents eval --baseline-only
+ * Keys: GEMINI_EVAL_API_KEY (preferred for eval) or GEMINI_API_KEY, XAI_API_KEY, ANTHROPIC_API_KEY.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { demoMarket, demoPolicies, type MarketSnapshot } from '@ballast/core';
-import { AnthropicLlm, modelFromEnv } from '../src/llm.js';
+import { ablationEnv, agentsFromEnv, applyEnvText, roleChainsFromEnv, withEvalGeminiKey } from '../src/config.js';
 import { baselineAgents } from '../src/baseline.js';
-import { ballastAgents, runPipeline, type Agents, type PipelineResult } from '../src/pipeline.js';
+import { runPipeline, type Agents, type PipelineResult } from '../src/pipeline.js';
 import { EvalCaseZ, score, type EvalCase, type Score } from './score.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -21,18 +23,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_ENV_FILE = '/Users/roshansingh/Documents/agentic_markets/.env.local';
 
 /**
- * Load ANTHROPIC_API_KEY / BALLAST_MODEL (values already in the environment win).
+ * Load the LLM keys and BALLAST_*_MODEL vars (ENV_FILE_KEYS; values already in the environment win).
  * Order: $BALLAST_ENV_FILE, else DEFAULT_ENV_FILE, else ./.env. Never prints values.
  */
 function loadEnv(): string | null {
   const candidates = [process.env.BALLAST_ENV_FILE, DEFAULT_ENV_FILE, resolve(process.cwd(), '.env')].filter((p): p is string => !!p);
   const p = candidates.find((c) => existsSync(c));
   if (!p) return null;
-  for (const line of readFileSync(p, 'utf8').split('\n')) {
-    const m = line.match(/^\s*(?:export\s+)?(ANTHROPIC_API_KEY|BALLAST_MODEL)\s*=\s*(.*?)\s*$/);
-    const val = m?.[2]?.replace(/^["']|["']$/g, '');
-    if (m && val && !process.env[m[1]!]) process.env[m[1]!] = val;
-  }
+  applyEnvText(readFileSync(p, 'utf8'), process.env); // only ENV_FILE_KEYS; env values win
   return p;
 }
 
@@ -43,7 +41,7 @@ function loadCases(): EvalCase[] {
 }
 
 interface AgentRun { score: Score; result: PipelineResult; ms: number }
-interface CaseResult { id: string; description: string; covers: string[]; expected: EvalCase['expected']; baseline: AgentRun; ballast: AgentRun | null }
+interface CaseResult { id: string; description: string; covers: string[]; expected: EvalCase['expected']; baseline: AgentRun; ballast: AgentRun | null; ablation?: AgentRun | null }
 
 async function runCase(c: EvalCase, agents: Agents): Promise<AgentRun> {
   const now = new Date(`${c.today}T12:00:00Z`);
@@ -113,37 +111,57 @@ function markdown(results: CaseResult[], meta: Record<string, unknown>): string 
 async function main() {
   const envPath = loadEnv();
   const baselineOnly = process.argv.includes('--baseline-only');
+  const ablation = process.argv.includes('--ablation');
   const cases = loadCases();
-  const hasKey = !!process.env.ANTHROPIC_API_KEY;
-  const model = modelFromEnv();
-  const ballastSkippedReason = baselineOnly ? 'run with --baseline-only' : !hasKey ? `no ANTHROPIC_API_KEY found (env or ${envPath ?? 'any .env'})` : null;
-  console.log(`${cases.length} cases · baseline${ballastSkippedReason ? '' : ` + Ballast (${model})`}`);
-  const ballast = ballastSkippedReason ? null : ballastAgents(new AnthropicLlm({ model }));
+  const env = withEvalGeminiKey({ ...process.env });
+  let ballast: Agents | null = null;
+  let ablated: Agents | null = null;
+  let ballastSkippedReason: string | null = baselineOnly ? 'run with --baseline-only' : null;
+  if (!ballastSkippedReason) {
+    try {
+      ballast = agentsFromEnv(env);
+      if (ablation) ablated = agentsFromEnv(ablationEnv(env), { log: () => {} });
+    } catch (e) {
+      ballastSkippedReason = `${e instanceof Error ? e.message : String(e)} (env or ${envPath ?? 'any .env'})`;
+    }
+  }
+  const chains = ballast ? roleChainsFromEnv(env) : null;
+  console.log(`${cases.length} cases · baseline${ballast ? ' + Ballast' : ''}${ablated ? ' + ablation' : ''}`);
+  if (chains) for (const [role, c] of Object.entries(chains)) console.log(`  ${role.padEnd(10)} ${c.join(' → ')}`);
 
-  const results: CaseResult[] = await pool(cases, 4, async (c) => {
+  // one case at a time: free-tier quotas; providers also pause after 429/503
+  const results: CaseResult[] = await pool(cases, 1, async (c) => {
     const baseline = await runCase(c, baselineAgents());
     const b = ballast ? await runCase(c, ballast) : null;
-    console.log(`${c.id.padEnd(30)} expected ${c.expected.verdict.padEnd(7)} baseline ${fmtV(baseline.score).padEnd(14)} ballast ${b ? fmtV(b.score) : 'not run'}`);
-    return { id: c.id, description: c.description, covers: c.covers, expected: c.expected, baseline, ballast: b };
+    const a = ablated ? await runCase(c, ablated) : null;
+    console.log(`${c.id.padEnd(30)} expected ${c.expected.verdict.padEnd(7)} baseline ${fmtV(baseline.score).padEnd(14)} ballast ${b ? fmtV(b.score) : 'not run'}${a ? `  ablation ${fmtV(a.score)}` : ''}`);
+    return { id: c.id, description: c.description, covers: c.covers, expected: c.expected, baseline, ballast: b, ablation: a };
   });
 
-  const meta = { generatedAt: new Date().toISOString(), model: ballast ? model : 'n/a (Ballast not run)', ballastSkippedReason, cases: cases.length };
+  const meta = { generatedAt: new Date().toISOString(), model: chains ? JSON.stringify(chains) : 'n/a (Ballast not run)', ballastSkippedReason, cases: cases.length };
   const json = {
-    meta,
-    totals: { baseline: totals(results.map((r) => r.baseline)), ballast: ballast ? totals(results.map((r) => r.ballast!)) : null },
+    meta: { ...meta, chains, ablationChain: ablated ? roleChainsFromEnv(ablationEnv(env)).reader : null },
+    totals: {
+      baseline: totals(results.map((r) => r.baseline)),
+      ballast: ballast ? totals(results.map((r) => r.ballast!)) : null,
+      ablation: ablated ? totals(results.map((r) => r.ablation!)) : null,
+    },
     cases: results.map((r) => ({
       id: r.id, covers: r.covers, expected: r.expected,
       baseline: summarize(r.baseline), ballast: r.ballast ? summarize(r.ballast) : null,
+      ablation: r.ablation ? summarize(r.ablation) : null,
     })),
   };
   writeFileSync(resolve(here, 'results.json'), JSON.stringify(json, (_k, v) => (typeof v === 'bigint' ? v.toString() : v), 2) + '\n');
   writeFileSync(resolve(here, 'RESULTS.md'), markdown(results, meta));
-  console.log(`baseline ${json.totals.baseline.correct}/${cases.length}` + (json.totals.ballast ? ` · ballast ${json.totals.ballast.correct}/${cases.length}` : ' · ballast not run'));
+  console.log(`baseline ${json.totals.baseline.correct}/${cases.length}`
+    + (json.totals.ballast ? ` · ballast ${json.totals.ballast.correct}/${cases.length}` : ' · ballast not run')
+    + (json.totals.ablation ? ` · ablation ${json.totals.ablation.correct}/${cases.length}` : ''));
 }
 
 function summarize(r: AgentRun) {
   return {
-    score: r.score, ms: r.ms, readerError: r.result.readerError ?? null,
+    score: r.score, ms: r.ms, readerError: r.result.readerError ?? null, provenance: r.result.provenance ?? null,
     obligations: r.result.obligations,
     decisions: r.result.decisions.map((d) => ({
       obligationId: d.obligationId, finalVerdict: d.finalVerdict, plan: d.plan, challenge: d.challenge,
