@@ -40,6 +40,16 @@ received 2.500310 USDC. The decision was posted to HCS first.
 [Swap](https://hashscan.io/testnet/transaction/0.0.11727646-1796383327-955342429) ·
 [Audit topic](https://hashscan.io/testnet/topic/0.0.11727647). Details: `packages/hedera/FACTS.md`.
 
+### Full app run, live mode (2026-12-04)
+
+Gemini read the bills, Gemini planned and Grok 4.7 challenged. For Skyline Hosting ($310, due in 5
+days) Ballast converted: decision hashed to HCS (seq 25), SaucerSwap swap scheduled
+([0.0.11730623](https://hashscan.io/testnet/schedule/0.0.11730623)), the human co-signed in the app,
+the swap executed ([tx](https://hashscan.io/testnet/transaction/0.0.11727646-1796398240-990307990)):
+treasury paid 125.25 HBAR (+0.70 fee) and received 312.830095 USDC, and the result was logged to HCS
+(seq 30). In the same run it asked about Northgate (audit condition), waited on Ivy, and refused the
+duplicate and the prompt-injection invoice.
+
 ## Architecture
 
 ```
