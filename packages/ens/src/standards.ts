@@ -47,11 +47,64 @@ export function paymentPreference(entries: { chainId: number; token?: Address }[
 
 // ---------------- ENSIP-28 ----------------
 
+/** ENSIP-26 text keys. https://docs.ens.domains/ensip/26 */
+export const AGENT_CONTEXT_KEY = 'agent-context';
+export const AGENT_ENDPOINT_PROTOCOLS = ['mcp', 'a2a', 'web'] as const;
+export type AgentEndpointProtocol = (typeof AGENT_ENDPOINT_PROTOCOLS)[number];
+
+export function isAgentEndpointProtocol(x: string): x is AgentEndpointProtocol {
+  return (AGENT_ENDPOINT_PROTOCOLS as readonly string[]).includes(x);
+}
+
+export function agentEndpointKey(protocol: AgentEndpointProtocol): string {
+  return `agent-endpoint[${protocol}]`;
+}
+
+/** ENSIP-26: endpoint values MUST be URLs, including `ipfs://`. */
+export function agentEndpointUrl(value: string): string {
+  if (!/^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(value)) {
+    throw new Error(`agent-endpoint value must be a URL, got ${value}`);
+  }
+  return value;
+}
+
+export function agentProfileTexts(p: {
+  description?: string;
+  url?: string;
+  agentContext?: string;
+  endpoints?: Partial<Record<AgentEndpointProtocol, string>>;
+}): Record<string, string> {
+  const texts: Record<string, string> = {};
+  if (p.description !== undefined) texts.description = p.description;
+  if (p.url !== undefined) texts.url = p.url;
+  if (p.agentContext !== undefined) texts[AGENT_CONTEXT_KEY] = p.agentContext;
+  if (p.endpoints) {
+    for (const [protocol, value] of Object.entries(p.endpoints)) {
+      if (value === undefined) continue;
+      if (!isAgentEndpointProtocol(protocol)) throw new Error(`unsupported agent endpoint protocol: ${protocol}`);
+      texts[agentEndpointKey(protocol)] = agentEndpointUrl(value);
+    }
+  }
+  return texts;
+}
+
 export const accountsKey = (chainId: number) => `accounts[${chainId}]`;
-export const accountProofKey = (chainId: number, account: Address) => `accounts[${chainId}][${account.toLowerCase()}]`;
+export const accountProofKey = (chainId: number, account: Address) => `accounts[${chainId}][${getAddress(account).toLowerCase()}]`;
+/** Optional chain index from ENSIP-28. */
+export const ACCOUNTS_CHAINS_KEY = 'accounts-chains';
+
+export function encodeAccountsChains(chainIds: readonly number[]): Hex {
+  return encodeAbiParameters(
+    chainIds.map(() => ({ type: 'uint256' as const })),
+    chainIds.map((id) => {
+      if (!Number.isInteger(id) || id <= 0) throw new Error(`chain id must be a positive integer, got ${id}`);
+      return BigInt(id);
+    }),
+  );
+}
 
 export function encodeAccountsList(accounts: Address[]): Hex {
-  return encodeAbiParameters(accounts.map(() => ({ type: 'address' as const })), accounts);
+  return encodeAbiParameters(accounts.map(() => ({ type: 'address' as const })), accounts.map((a) => getAddress(a)));
 }
 
 export function decodeAccountsList(data: Hex): Address[] {
@@ -107,12 +160,72 @@ export async function verifyAccountProof(p: {
   }
 }
 
+export interface OwnedAccountInput {
+  chainId: number;
+  account: Address;
+  expiresAt: bigint;
+  signature: Hex;
+}
+
+/** ENSIP-28 data records for one name: the list, each proof, and `accounts-chains`. */
+export function ownedAccountData(listings: readonly OwnedAccountInput[]): Record<string, Hex> {
+  if (listings.length === 0) return {};
+  const byChain = new Map<number, OwnedAccountInput[]>();
+  for (const item of listings) {
+    if (!Number.isInteger(item.chainId) || item.chainId <= 0) throw new Error(`chain id must be a positive integer, got ${item.chainId}`);
+    if (item.expiresAt === 0n) throw new Error('ENSIP-28 expiresAt must be non-zero');
+    if (item.signature === '0x') throw new Error('ENSIP-28 signature must not be empty');
+    const group = byChain.get(item.chainId) ?? [];
+    group.push({ ...item, account: getAddress(item.account) });
+    byChain.set(item.chainId, group);
+  }
+  const data: Record<string, Hex> = {};
+  for (const [chainId, items] of byChain) {
+    data[accountsKey(chainId)] = encodeAccountsList(items.map((i) => i.account));
+    for (const item of items) {
+      data[accountProofKey(chainId, item.account)] = encodeAccountProof(item.expiresAt, item.signature);
+    }
+  }
+  data[ACCOUNTS_CHAINS_KEY] = encodeAccountsChains([...byChain.keys()]);
+  return data;
+}
+
 // ---------------- Hedera helpers ----------------
 
-/** Hedera "long-zero" EVM address for shard.realm.num (verified on-chain for token 0.0.5449, see FACTS.md §7). */
+/**
+ * Chain ids from https://docs.hedera.com/evm/development/json-rpc (Hashio table).
+ * Ballast is testnet-only; mainnet is listed so a caller cannot mix the numbers up.
+ */
+export const HEDERA_CHAIN_ID = { mainnet: 295, testnet: 296, previewnet: 297 } as const;
+
+/**
+ * Hedera long-zero (hex-encoded shard.realm.num): 4-byte shard, 8-byte realm, 8-byte num.
+ * Same layout as `0.0.19264` → `0x…4b40` in packages/hedera/FACTS.md.
+ * This is not the ECDSA "EVM address from public key"; ecrecover will not match it.
+ */
 export function hederaLongZero(id: string): Address {
   const m = id.match(/^(\d+)\.(\d+)\.(\d+)$/);
   if (!m) throw new Error(`not a Hedera id: ${id}`);
   const [shard, realm, num] = [BigInt(m[1]!), BigInt(m[2]!), BigInt(m[3]!)];
-  return concatHex([numberToHex(shard, { size: 4 }), numberToHex(realm, { size: 8 }), numberToHex(num, { size: 8 })]) as Address;
+  return getAddress(concatHex([numberToHex(shard, { size: 4 }), numberToHex(realm, { size: 8 }), numberToHex(num, { size: 8 })]));
+}
+
+/**
+ * ENSIP-28 listing for a Hedera account on testnet (chain 296) unless `network` says otherwise.
+ * Pass `evmAddress` (the account's ECDSA EVM address) when the proof is an ecrecover signature.
+ * Omit it only to list the long-zero entity id; that form does not verify by ecrecover.
+ */
+export function hederaOwnedAccount(p: {
+  id: string;
+  expiresAt: bigint;
+  signature: Hex;
+  evmAddress?: Address;
+  network?: keyof typeof HEDERA_CHAIN_ID;
+}): OwnedAccountInput {
+  return {
+    chainId: HEDERA_CHAIN_ID[p.network ?? 'testnet'],
+    account: p.evmAddress ? getAddress(p.evmAddress) : hederaLongZero(p.id),
+    expiresAt: p.expiresAt,
+    signature: p.signature,
+  };
 }

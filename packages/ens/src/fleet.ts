@@ -30,10 +30,11 @@ import {
 import { getBlock, readContract } from 'viem/actions';
 import { namehash, normalize } from 'viem/ens';
 import { permissionedResolverAbi } from './abi.js';
-import { encodeMulticall, encodeRecordCalls, type RecordSet } from './registry.js';
+import { assertMayWrite, encodeMulticall, encodeRecordCalls, type RecordSet } from './registry.js';
 import type { TxSender } from './tx.js';
 import {
   ALL_ROLES,
+  REGISTRY_ROLES,
   SEPOLIA_V2,
   SUBNAME_OWNER_ROLES,
   permissionedRegistryAbi,
@@ -44,6 +45,11 @@ import {
 type ReadClient = Client<Transport, Chain | undefined>;
 const ZERO = '0x0000000000000000000000000000000000000000';
 const isZero = (a: string | null | undefined) => !a || /^0x0{40}$/i.test(a);
+
+/** Same id the registry writes use (`keccak256` of the label). */
+function labelAnyId(label: string): bigint {
+  return BigInt(keccak256(toHex(label)));
+}
 
 export interface FleetContracts {
   ethRegistry: Address;
@@ -141,9 +147,10 @@ export class FleetManager {
     const { proxy, hash } = await this.deployProxy(`${this.parentName}: deploy UserRegistry`, this.contracts.userRegistryImpl, this.salt('UserRegistry', this.parentName), init);
     txs.push({ label: 'deploy UserRegistry', hash });
     this.log(`UserRegistry ${proxy}`);
+    await this.assertRegistryRole(this.contracts.ethRegistry, labelAnyId(this.parentLabel), REGISTRY_ROLES.SET_SUBREGISTRY, `${this.parentName}: setSubregistry`);
     const attach = await this.sender.send({
       to: this.contracts.ethRegistry,
-      data: encodeFunctionData({ abi: permissionedRegistryAbi, functionName: 'setSubregistry', args: [BigInt(keccak256(toHex(this.parentLabel))), proxy] }),
+      data: encodeFunctionData({ abi: permissionedRegistryAbi, functionName: 'setSubregistry', args: [labelAnyId(this.parentLabel), proxy] }),
       label: `${this.parentName}: setSubregistry`,
     });
     txs.push({ label: 'setSubregistry', hash: attach.hash });
@@ -158,6 +165,7 @@ export class FleetManager {
     let resolver = await this.agentResolver(input.label);
     let registered = false;
     if (resolver) {
+      await assertMayWrite(this.client, resolver, this.sender.address, name, input.records);
       const r = await this.sender.send({ to: resolver, data: encodeMulticall(calls), label: `${name}: write records` });
       txs.push({ label: 'write records', hash: r.hash });
     } else {
@@ -170,6 +178,7 @@ export class FleetManager {
       txs.push({ label: 'deploy resolver + records', hash: d.hash });
       const block = await getBlock(this.client);
       const expiry = block.timestamp + BigInt(input.durationSec ?? 30 * 24 * 3600);
+      await this.assertRegistryRole(registry, 0n, REGISTRY_ROLES.REGISTRAR, `${name}: register subname`);
       const reg = await this.sender.send({
         to: registry,
         data: encodeFunctionData({
@@ -196,6 +205,23 @@ export class FleetManager {
     return { name, resolver, txs, registered };
   }
 
+  /** Read `hasRoles` and refuse before send. Root grants satisfy `anyId = 0`. */
+  private async assertRegistryRole(registry: Address, anyId: bigint, role: bigint, action: string) {
+    let allowed = false;
+    try {
+      allowed = await readContract(this.client, {
+        address: registry, abi: permissionedRegistryAbi, functionName: 'hasRoles',
+        args: [anyId, role, this.sender.address],
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.split('\n')[0] : String(err);
+      throw new Error(`${action}: registry ${registry} refused the write from ${this.sender.address}: owner/manager read failed (${msg})`);
+    }
+    if (!allowed) {
+      throw new Error(`${action}: registry ${registry} refused the write from ${this.sender.address}: account is not owner/manager`);
+    }
+  }
+
   /** Can `account` edit text `key` on this agent's resolver? (EAC `hasRoles` at keccak256(key)) */
   async canEditText(label: string, key: string, account: Address): Promise<boolean> {
     const resolver = await this.agentResolver(label);
@@ -213,11 +239,15 @@ export class FleetManager {
     const resolver = await this.agentResolver(label);
     if (!sub || !resolver) throw new Error(`${name} is not registered`);
     const txs: { label: string; hash: Hex }[] = [];
-    const r = await this.sender.send({ to: resolver, data: encodeMulticall(encodeRecordCalls(name, { texts: revokedTexts })), label: `${name}: revoke` });
+    const revoked = { texts: revokedTexts };
+    await assertMayWrite(this.client, resolver, this.sender.address, name, revoked);
+    const r = await this.sender.send({ to: resolver, data: encodeMulticall(encodeRecordCalls(name, revoked)), label: `${name}: revoke` });
     txs.push({ label: 'revoke', hash: r.hash });
+    const tokenId = labelAnyId(label);
+    await this.assertRegistryRole(sub, tokenId, REGISTRY_ROLES.UNREGISTER, `${name}: unregister`);
     const u = await this.sender.send({
       to: sub,
-      data: encodeFunctionData({ abi: permissionedRegistryAbi, functionName: 'unregister', args: [BigInt(keccak256(toHex(label)))] }),
+      data: encodeFunctionData({ abi: permissionedRegistryAbi, functionName: 'unregister', args: [tokenId] }),
       label: `${name}: unregister`,
     });
     txs.push({ label: 'unregister', hash: u.hash });

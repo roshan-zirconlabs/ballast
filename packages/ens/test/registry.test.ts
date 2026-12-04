@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentPolicy } from '@ballast/core';
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
+import { namehash } from 'viem/ens';
 import { EnsPolicyRegistry, verifyAgentSignature } from '../src/registry.js';
 import { KEYS, textsToPolicy, policyToTexts } from '../src/records.js';
+import { accountProofKey, accountsKey, consentTypedData, encodeAccountProof, hederaOwnedAccount } from '../src/standards.js';
 import { FakeEns } from './fakeEns.js';
 
 const PARENT = 'ballast-demo.eth';
@@ -53,6 +55,27 @@ describe('EnsPolicyRegistry', () => {
     const agent = await registry.resolve('planner');
     expect(agent?.address).toBe(planner.address);
     expect(fake.texts.size).toBe(1);
+    const texts = fake.texts.get(namehash(`planner.${PARENT}`));
+    expect(texts?.get(KEYS.description)).toBe('Ballast planner');
+    expect(texts?.get(KEYS.agentContext)).toBe('ctx');
+  });
+
+  it('writeAgent stores an ENSIP-28 Hedera listing beside the policy', async () => {
+    const { registry, fake } = setup();
+    const expiresAt = 1_700_000_000n + 86_400n;
+    const node = namehash(`planner.${PARENT}`);
+    const signature = await planner.signTypedData(consentTypedData({
+      recordsChainId: 11155111, node, accountChainId: 296, account: planner.address, expiresAt,
+    }));
+    await registry.writeAgent({
+      policy: policy(),
+      address: planner.address,
+      ownedAccounts: [hederaOwnedAccount({ id: '0.0.1001', evmAddress: planner.address, expiresAt, signature })],
+    });
+    const stored = fake.data.get(node);
+    expect(stored?.get(accountsKey(296))).toBeTruthy();
+    expect(stored?.get(accountProofKey(296, planner.address))).toBe(encodeAccountProof(expiresAt, signature));
+    expect((await registry.get('planner'))?.status).toBe('active');
   });
 
   it('missing records → null (fail closed)', async () => {
@@ -115,6 +138,16 @@ describe('EnsPolicyRegistry', () => {
     const { registry, fake } = setup({ manager: STRANGER });
     await expect(registry.revoke('planner')).rejects.toThrow(/refused the write/);
     expect(fake.txs).toHaveLength(0);
+    expect(fake.calls).not.toContain('eth_sendTransaction');
+    expect(fake.roleReads).toEqual([{ account: STRANGER, allowed: false }]);
+  });
+
+  it('a failed owner/manager read refuses the write without sending', async () => {
+    const { registry, fake } = setup();
+    fake.roleReadReverts = true;
+    await expect(registry.revoke('planner')).rejects.toThrow(/refused the write/);
+    expect(fake.txs).toHaveLength(0);
+    expect(fake.calls).not.toContain('eth_sendTransaction');
   });
 
   it('read-only registry cannot write', async () => {

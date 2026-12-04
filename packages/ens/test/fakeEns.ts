@@ -25,6 +25,7 @@ import {
 import { sepolia } from 'viem/chains';
 import { namehash } from 'viem/ens';
 import { permissionedResolverAbi } from '../src/abi.js';
+import { permissionedResolverAdminAbi } from '../src/v2.js';
 
 const UR = sepolia.contracts.ensUniversalResolver.address.toLowerCase();
 export const RESOLVER: Address = '0x1111111111111111111111111111111111111111';
@@ -49,6 +50,7 @@ const recordAbi = [
 ] as const;
 
 const unauthorisedAbi = [{ type: 'error', name: 'Unauthorised', inputs: [] }] as const;
+const resolverReadAbi = [...permissionedResolverAdminAbi, ...permissionedResolverAbi] as const;
 
 /** DNS wire format → dotted name */
 function dnsDecode(hex: Hex): string {
@@ -71,7 +73,12 @@ export class FakeEns {
   /** node → records */
   texts = new Map<Hex, Map<string, string>>();
   addrs = new Map<Hex, Address>();
+  data = new Map<Hex, Map<string, Hex>>();
   authorised = new Set<string>();
+  /** successful hasRootRoles reads (false is a read, not a revert) */
+  roleReads: { account: string; allowed: boolean }[] = [];
+  /** force the role view to revert, to prove we still do not send */
+  roleReadReverts = false;
   /** parent names that have RESOLVER set */
   parents = new Set<string>();
   /** when set, every request fails like a dead RPC */
@@ -112,6 +119,11 @@ export class FakeEns {
           const [name, coin, bytes] = inner.args;
           if (coin !== 60n) throw new Error('fake only supports coinType 60');
           this.setAddr(dnsDecode(name), bytes as Address);
+        } else if (inner.functionName === 'setData') {
+          const [name, key, value] = inner.args;
+          const node = namehash(dnsDecode(name));
+          if (!this.data.has(node)) this.data.set(node, new Map());
+          this.data.get(node)!.set(key, value);
         }
       }
     }
@@ -120,7 +132,20 @@ export class FakeEns {
 
   private ethCall(tx: { to: string; data: Hex; from?: string }): Hex {
     const to = tx.to.toLowerCase();
-    if (to === RESOLVER.toLowerCase()) return this.applyMulticall(tx.from ?? '0x0', tx.data, false);
+    if (to === RESOLVER.toLowerCase()) {
+      const decoded = decodeFunctionData({ abi: resolverReadAbi, data: tx.data });
+      if (decoded.functionName === 'hasRootRoles' || decoded.functionName === 'hasRoles') {
+        if (this.roleReadReverts) throw new RpcError(-32603, 'role read unavailable');
+        const account = (decoded.functionName === 'hasRootRoles' ? decoded.args[1] : decoded.args[2]).toLowerCase();
+        const allowed = this.authorised.has(account);
+        this.roleReads.push({ account, allowed });
+        if (decoded.functionName === 'hasRootRoles') {
+          return encodeFunctionResult({ abi: permissionedResolverAdminAbi, functionName: 'hasRootRoles', result: allowed });
+        }
+        return encodeFunctionResult({ abi: permissionedResolverAdminAbi, functionName: 'hasRoles', result: allowed });
+      }
+      return this.applyMulticall(tx.from ?? '0x0', tx.data, false);
+    }
     if (to !== UR) throw new RpcError(3, 'execution reverted', '0x');
     const { functionName, args } = decodeFunctionData({ abi: urAbi, data: tx.data });
     const name = dnsDecode(args[0]);
