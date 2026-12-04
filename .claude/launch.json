@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ballast-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@ballast/web", "dev"],
+      "port": 3100
+    }
+  ]
+}
