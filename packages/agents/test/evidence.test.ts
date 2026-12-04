@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { auditConfirmation, demoDocs, type SourceDoc } from '@ballast/core';
 import { numbersIn, partitionEvidence, quoteIsVerbatim, quoteStatesAmount, quoteSupportsDate } from '../src/evidence.js';
-import { finalizeObligations } from '../src/reader.js';
+import { finalizeObligations, LlmReader } from '../src/reader.js';
 import { hasDelimiterBreakout, wrapDocs } from '../src/docs.js';
-import { rawObligation, readerOut } from './helpers.js';
+import { FakeLlm, rawObligation, readerOut } from './helpers.js';
 
 const docs = [...demoDocs, auditConfirmation];
 
@@ -106,6 +106,48 @@ describe('finalizeObligations (code post-processing of Reader output)', () => {
     ]), docs);
     expect(out.map((o) => o.id)).toEqual(['obl-sh-88', 'obl-sh-88-2']);
     expect(out[1]).toMatchObject({ status: 'duplicate', duplicateOf: 'obl-sh-88' });
+  });
+
+  it('normalises relative and unclear dueDates against today', async () => {
+    const today = '2026-12-05';
+    const [dueToday] = finalizeObligations(
+      readerOut([rawObligation({ dueDate: { value: 'today', sourceId: 'inv-urgent', quote: 'due today' } })]),
+      docs,
+      today,
+    );
+    expect(dueToday!.dueDate).toBe('2026-12-05');
+    expect(dueToday!.flags).not.toContain('due_date_unclear');
+
+    const [dueTomorrow] = finalizeObligations(
+      readerOut([rawObligation({ dueDate: { value: 'Tomorrow', sourceId: 'inv-urgent', quote: 'due today' } })]),
+      docs,
+      today,
+    );
+    expect(dueTomorrow!.dueDate).toBe('2026-12-06');
+    expect(dueTomorrow!.flags).not.toContain('due_date_unclear');
+
+    const [unclear] = finalizeObligations(
+      readerOut([rawObligation({ dueDate: { value: 'next Friday', sourceId: 'inv-urgent', quote: 'due today' } })]),
+      docs,
+      today,
+    );
+    expect(unclear!.dueDate).toBe(today);
+    expect(unclear!.flags).toContain('due_date_unclear');
+
+    const [missing] = finalizeObligations(
+      readerOut([rawObligation({ dueDate: { value: null, sourceId: null, quote: null } })]),
+      docs,
+      today,
+    );
+    expect(missing!.dueDate).toBe(today);
+    expect(missing!.flags).toEqual(expect.arrayContaining(['no_due_date', 'due_date_unclear']));
+
+    const llm = new FakeLlm({
+      reader: [readerOut([rawObligation({ dueDate: { value: 'today', sourceId: 'inv-urgent', quote: 'due today' } })])],
+    });
+    const [fromReader] = await new LlmReader(llm).read(docs, today);
+    expect(fromReader!.dueDate).toBe(today);
+    expect(fromReader!.flags).not.toContain('due_date_unclear');
   });
 });
 

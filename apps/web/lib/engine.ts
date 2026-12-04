@@ -13,15 +13,32 @@ import 'server-only';
  *  - A revoked planner invalidates any unsigned schedule it produced.
  */
 import {
-  auditConfirmation, daysUntil, decide, demoDocs, demoPolicies,
+  auditConfirmation, daysUntil, decide, DEFAULT_LIMITS, demoDocs, demoPolicies,
   type AgentPolicy, type AgentRole, type AuditMessage, type Challenge, type Decision,
-  type ExecState, type HcsReceipt, type MarketSnapshot, type Obligation, type SourceDoc,
+  type ExecState, type HcsReceipt, type Limits, type MarketSnapshot, type Obligation, type SourceDoc,
 } from '@ballast/core';
 import { createPorts } from './wiring';
 import type { Ports } from './ports';
 
 export const ROLES: AgentRole[] = ['reader', 'challenger', 'planner'];
 const SCHEDULE_TTL_MS = 30 * 60_000;
+
+function parseNonNegLimit(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+/** Read treasury/risk limits from env at request time, falling back to DEFAULT_LIMITS on unset or invalid values. */
+export function readLimits(env: Record<string, string | undefined> = process.env): Limits {
+  return {
+    minHbarReserve: parseNonNegLimit(env.BALLAST_MIN_HBAR_RESERVE, DEFAULT_LIMITS.minHbarReserve),
+    maxUsdPerPlan: parseNonNegLimit(env.BALLAST_MAX_USD_PER_PLAN, DEFAULT_LIMITS.maxUsdPerPlan),
+    maxOracleAgeSec: parseNonNegLimit(env.BALLAST_MAX_ORACLE_AGE_SEC, DEFAULT_LIMITS.maxOracleAgeSec),
+    slippageBps: parseNonNegLimit(env.BALLAST_SLIPPAGE_BPS, DEFAULT_LIMITS.slippageBps),
+    waitVolPct: parseNonNegLimit(env.BALLAST_WAIT_VOL_PCT, DEFAULT_LIMITS.waitVolPct),
+  };
+}
 
 export interface ExecRecord {
   state: ExecState;
@@ -131,6 +148,7 @@ async function loadPolicies(s: Store) {
 /** Full pipeline. Caller holds the lock. */
 async function run(s: Store): Promise<void> {
   const day = today(s);
+  const limits = readLimits();
   await loadPolicies(s);
 
   try {
@@ -182,7 +200,7 @@ async function run(s: Store): Promise<void> {
         : challenger?.status === 'active'
           ? (s.ports.llms?.challenger.id ?? 'unknown')
           : 'revoked';
-      decision = decide({ obligation: o, plan, challenge, market: m, policy: s.policies.planner, now: new Date() });
+      decision = decide({ obligation: o, plan, challenge, market: m, policy: s.policies.planner, limits, now: new Date() });
     } catch (e) {
       s.errors.agents = `Planning failed for ${o.payee}: ${msg(e)}`;
       continue;

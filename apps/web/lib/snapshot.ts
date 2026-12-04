@@ -1,7 +1,7 @@
 import 'server-only';
-import { daysUntil, demoPolicies, DEFAULT_LIMITS, type AgentRole, type Decision, type HcsReceipt, type Obligation } from '@ballast/core';
+import { daysUntil, demoPolicies, type AgentRole, type Decision, type HcsReceipt, type Obligation } from '@ballast/core';
 import { readBench } from './bench';
-import { readStore, today, type ExecRecord, type Store } from './engine';
+import { readLimits, readStore, today, type ExecRecord, type Store } from './engine';
 import { violationText } from './labels';
 import { ens, hashscan } from './links';
 import type { AuditView, CrewView, DeskView, ExecView, LinkRef, ObligationView, ReasonLine } from './view';
@@ -94,7 +94,7 @@ function obligationView(s: Store, o: Obligation, day: string): ObligationView {
     payee: o.payee,
     amountUsd: o.amountUsd,
     dueDate: o.dueDate,
-    daysLeft: daysUntil(day, o.dueDate),
+    daysLeft: Number.isFinite(daysUntil(day, o.dueDate)) ? daysUntil(day, o.dueDate) : null,
     status: rec?.state.s === 'executed' ? 'paid' : o.status,
     source: q.source,
     quote: q.quote,
@@ -152,10 +152,11 @@ function auditView(s: Store): AuditView[] {
 export async function snapshot(): Promise<DeskView> {
   const [s, bench] = await Promise.all([readStore(), readBench()]);
   const day = today(s);
+  const limits = readLimits();
   const m = s.market;
   const obs = s.obligations.map((o) => obligationView(s, o, day));
   const open = obs.filter((o) => o.status === 'open' && o.exec.phase !== 'executed');
-  const owed14 = open.filter((o) => o.daysLeft <= 14).reduce((a, o) => a + o.amountUsd, 0);
+  const owed14 = open.filter((o) => o.daysLeft !== null && o.daysLeft <= 14).reduce((a, o) => a + o.amountUsd, 0);
   const usd = m ? m.treasuryHbar * m.oracleUsdPerHbar : null;
   const oracleAgeSec = m ? Math.max(0, Math.floor((Date.now() - Date.parse(m.oracleUpdatedAt)) / 1000)) : 0;
 
@@ -175,9 +176,10 @@ export async function snapshot(): Promise<DeskView> {
     topic: s.ports.topicId ? hashscan.topic(s.ports.topicId) : null,
     market: m ? {
       oracleUsdPerHbar: m.oracleUsdPerHbar, poolUsdPerHbar: m.poolUsdPerHbar, vol24hPct: m.vol24hPct,
-      oracleAgeSec, stale: oracleAgeSec > DEFAULT_LIMITS.maxOracleAgeSec, treasuryHbar: m.treasuryHbar, treasuryUsdc: m.treasuryUsdc,
+      oracleAgeSec, stale: oracleAgeSec > limits.maxOracleAgeSec, treasuryHbar: m.treasuryHbar, treasuryUsdc: m.treasuryUsdc,
     } : null,
     stats: { hbar: m?.treasuryHbar ?? null, usdAtOracle: usd, owed14, coverage: usd !== null && owed14 > 0 ? usd / owed14 : null },
+    minHbarReserve: limits.minHbarReserve,
     headline: parts.join(' '),
     obligations: obs,
     crew: crewView(s),

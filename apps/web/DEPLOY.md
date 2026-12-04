@@ -61,3 +61,13 @@ When `SEPOLIA_RPC_URL` or `ENS_PARENT_NAME` is omitted, `@ballast/web` falls bac
 ### Browser WalletConnect (public client id only)
 
 - `NEXT_PUBLIC_WC_PROJECT_ID` — Reown/WalletConnect project id for HashPack in the browser (public identifier, not a secret).
+
+### Treasury limits (`@ballast/web`, optional)
+
+Read at request time; unset, empty, negative, or non-finite values fall back to `DEFAULT_LIMITS` in `@ballast/core`:
+
+- `BALLAST_MIN_HBAR_RESERVE` — minimum HBAR reserve kept in the treasury (default `1000`). Lower this on testnet when the treasury holds ~1,000 HBAR.
+- `BALLAST_MAX_USD_PER_PLAN` — maximum USDC value per swap plan (default `2000`).
+- `BALLAST_MAX_ORACLE_AGE_SEC` — maximum Chainlink oracle age in seconds before conversions are held as stale (default `3600`).
+- `BALLAST_SLIPPAGE_BPS` — slippage tolerance in basis points when sizing swaps (default `100`).
+- `BALLAST_WAIT_VOL_PCT` — 24h volatility percentage threshold above which non-urgent bills wait (default `4`).
