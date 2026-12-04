@@ -14,7 +14,8 @@ Live Hedera **testnet** adapters for the `@ballast/core` ports. Every ID and ABI
 
 ## Env (repo-root `.env`, testnet only)
 
-Required: `HEDERA_OPERATOR_ID`, `HEDERA_OPERATOR_KEY`, `HEDERA_TREASURY_ID`; `HEDERA_TREASURY_KEY` for `setup`/`sign`; `HEDERA_AUDIT_TOPIC_ID` after `setup`.
+Env file: `BALLAST_ENV_FILE`, else the first of `.env.local` / `.env` in this checkout, then in the main checkout.
+Required: `HEDERA_TREASURY_ID`, `HEDERA_TREASURY_KEY`. `setup` creates the operator from the treasury when `HEDERA_OPERATOR_ID` is empty (new ECDSA key, 50 HBAR) and writes `HEDERA_OPERATOR_ID`/`HEDERA_OPERATOR_KEY`/`HEDERA_AUDIT_TOPIC_ID` back into the env file without printing them.
 Keys: DER-encoded (any type) or `0x`-prefixed ECDSA hex, as portal.hedera.com shows them. Router/token/feed IDs default to the verified values in `src/constants.ts`.
 
 ## Scripts
