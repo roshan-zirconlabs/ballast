@@ -7,16 +7,28 @@ import {
   type Hash,
   type Hex,
   type Transport,
+  BaseError,
   decodeFunctionResult,
   encodeFunctionData,
   toHex,
-  verifyMessage,
 } from 'viem';
-import { getEnsAddress, getEnsResolver, getEnsText, readContract } from 'viem/actions';
+import { getEnsAddress, getEnsResolver, getEnsText, readContract, verifyMessage } from 'viem/actions';
 import { namehash, normalize, packetToBytes } from 'viem/ens';
 import { COIN_TYPE_ETH, permissionedResolverAbi } from './abi.js';
 import { KEYS, POLICY_KEYS, agentEnsName, policyToTexts, textsToPolicy } from './records.js';
-import { agentProfileTexts, ownedAccountData, type OwnedAccountInput } from './standards.js';
+import {
+  ACCOUNTS_CHAINS_KEY,
+  HEDERA_CHAIN_ID,
+  accountProofKey,
+  accountsKey,
+  agentEndpointKey,
+  agentProfileTexts,
+  decodeAccountsChains,
+  decodeAccountsList,
+  ownedAccountData,
+  verifyAccountProof,
+  type OwnedAccountInput,
+} from './standards.js';
 import { RESOLVER_ROLES, dataResolverAbi, permissionedResolverAdminAbi } from './v2.js';
 import { eoaSender, type TxSender } from './tx.js';
 
@@ -32,6 +44,16 @@ export interface ResolvedAgent {
   policy: AgentPolicy;
   /** ms epoch when this was read from chain */
   fetchedAt: number;
+}
+
+export interface AgentProfileView extends ResolvedAgent {
+  manager: string | null;
+  description: string | null;
+  url: string | null;
+  agentContext: string | null;
+  endpoints: { web?: string; mcp?: string; a2a?: string };
+  ownedAccountChains: number[];
+  hederaAccounts: { account: Address; verified: boolean }[];
 }
 
 export interface EnsPolicyRegistryOptions {
@@ -158,25 +180,36 @@ const universalResolverAbi = [
   },
 ] as const;
 
-/** ENSIP-24 data record through the Universal Resolver. Throws on RPC error; `null` if unset. */
+/** ENSIP-24 data record through the Universal Resolver. Throws on RPC error; `null` if unset or unsupported. */
 export async function readEnsData(client: ReadClient, name: string, key: string): Promise<Hex | null> {
   const ur = client.chain?.contracts?.ensUniversalResolver;
   const urAddress = ur && 'address' in ur ? (ur.address as Address) : undefined;
   if (!urAddress) throw new Error('client chain has no ensUniversalResolver');
   const n = normalize(name);
-  const [res] = await readContract(client, {
-    address: urAddress,
-    abi: universalResolverAbi,
-    functionName: 'resolveWithGateways',
-    args: [
-      toHex(packetToBytes(n)),
-      encodeFunctionData({ abi: dataResolverAbi, functionName: 'data', args: [namehash(n), key] }),
-      ['x-batch-gateway:true'],
-    ],
-  });
-  if (res === '0x') return null;
-  const v = decodeFunctionResult({ abi: dataResolverAbi, functionName: 'data', data: res });
-  return v === '0x' ? null : v;
+  let res: Hex;
+  try {
+    [res] = await readContract(client, {
+      address: urAddress,
+      abi: universalResolverAbi,
+      functionName: 'resolveWithGateways',
+      args: [
+        toHex(packetToBytes(n)),
+        encodeFunctionData({ abi: dataResolverAbi, functionName: 'data', args: [namehash(n), key] }),
+        [],
+      ],
+    });
+  } catch (err) {
+    const msg = err instanceof BaseError ? `${err.shortMessage} ${err.details ?? ''}` : String(err);
+    if (/ResolverNotFound|UnsupportedResolverProfile|execution reverted/i.test(msg)) return null;
+    throw err;
+  }
+  if (!res || res === '0x') return null;
+  try {
+    const v = decodeFunctionResult({ abi: dataResolverAbi, functionName: 'data', data: res });
+    return !v || v === '0x' ? null : v;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -196,6 +229,7 @@ export class EnsPolicyRegistry implements PolicyRegistry {
   private readonly now: () => number;
   private readonly onError?: (role: AgentRole, err: unknown) => void;
   private cache = new Map<AgentRole, ResolvedAgent>();
+  private inflight = new Map<AgentRole, Promise<ResolvedAgent | null>>();
   /** last read error per role, for diagnostics (never contains secrets) */
   readonly lastError = new Map<AgentRole, string>();
 
@@ -219,26 +253,89 @@ export class EnsPolicyRegistry implements PolicyRegistry {
     else this.cache.clear();
   }
 
-  async get(role: AgentRole): Promise<AgentPolicy | null> {
-    return (await this.resolve(role))?.policy ?? null;
+  async get(role: AgentRole, opts: { fresh?: boolean } = {}): Promise<AgentPolicy | null> {
+    return (await this.resolve(role, opts))?.policy ?? null;
   }
 
   /** Full agent record (policy + signing address). null = refuse. */
   async resolve(role: AgentRole, opts: { fresh?: boolean } = {}): Promise<ResolvedAgent | null> {
     const hit = this.cache.get(role);
     if (!opts.fresh && hit && this.now() - hit.fetchedAt < this.ttl) return hit;
+    if (!opts.fresh) {
+      const pending = this.inflight.get(role);
+      if (pending) return pending;
+    }
     // Expired or missing: must refetch. A stale entry is never served (fail closed).
     this.cache.delete(role);
     this.lastError.delete(role);
-    try {
-      const fresh = await this.fetch(role);
-      if (fresh) this.cache.set(role, fresh);
-      return fresh;
-    } catch (err) {
-      this.lastError.set(role, err instanceof Error ? err.message.split('\n')[0]! : String(err));
-      this.onError?.(role, err);
-      return null;
-    }
+    const p = (async () => {
+      try {
+        const fresh = await this.fetch(role);
+        if (fresh) this.cache.set(role, fresh);
+        return fresh;
+      } catch (err) {
+        this.lastError.set(role, err instanceof Error ? err.message.split('\n')[0]! : String(err));
+        this.onError?.(role, err);
+        return null;
+      } finally {
+        this.inflight.delete(role);
+      }
+    })();
+    this.inflight.set(role, p);
+    return p;
+  }
+
+  /** Reads full ENSIP-5/26/28 profile and verifies listed Hedera testnet account proofs. */
+  async resolveProfile(
+    role: AgentRole,
+    opts: { fresh?: boolean; nowSec?: bigint; recordsChainId?: number } = {},
+  ): Promise<AgentProfileView | null> {
+    const base = await this.resolve(role, { fresh: opts.fresh });
+    if (!base) return null;
+    const ens = base.ens;
+    const [manager, description, url, agentContext, webEp, mcpEp, a2aEp, chainsHex, hederaListHex] = await Promise.all([
+      getEnsText(this.client, { name: ens, key: KEYS.manager }).catch(() => null),
+      getEnsText(this.client, { name: ens, key: KEYS.description }).catch(() => null),
+      getEnsText(this.client, { name: ens, key: KEYS.url }).catch(() => null),
+      getEnsText(this.client, { name: ens, key: KEYS.agentContext }).catch(() => null),
+      getEnsText(this.client, { name: ens, key: agentEndpointKey('web') }).catch(() => null),
+      getEnsText(this.client, { name: ens, key: agentEndpointKey('mcp') }).catch(() => null),
+      getEnsText(this.client, { name: ens, key: agentEndpointKey('a2a') }).catch(() => null),
+      readEnsData(this.client, ens, ACCOUNTS_CHAINS_KEY).catch(() => null),
+      readEnsData(this.client, ens, accountsKey(HEDERA_CHAIN_ID.testnet)).catch(() => null),
+    ]);
+    const endpoints: AgentProfileView['endpoints'] = {};
+    if (webEp) endpoints.web = webEp;
+    if (mcpEp) endpoints.mcp = mcpEp;
+    if (a2aEp) endpoints.a2a = a2aEp;
+
+    const ownedAccountChains = chainsHex ? decodeAccountsChains(chainsHex) : [];
+    const accounts = hederaListHex ? decodeAccountsList(hederaListHex) : [];
+    const recordsChainId = opts.recordsChainId ?? this.client.chain?.id ?? 11155111;
+    const nowSec = opts.nowSec ?? BigInt(Math.floor(this.now() / 1000));
+    const node = namehash(ens);
+    const hederaAccounts = await Promise.all(
+      accounts.map(async (account) => {
+        const proof = await readEnsData(this.client, ens, accountProofKey(HEDERA_CHAIN_ID.testnet, account)).catch(() => null);
+        const verified = proof
+          ? await verifyAccountProof({
+              recordsChainId, node, accountChainId: HEDERA_CHAIN_ID.testnet, account, proof, nowSec,
+            })
+          : false;
+        return { account, verified };
+      }),
+    );
+
+    return {
+      ...base,
+      manager: manager || null,
+      description: description || null,
+      url: url || null,
+      agentContext: agentContext || null,
+      endpoints,
+      ownedAccountChains,
+      hederaAccounts,
+    };
   }
 
   private async fetch(role: AgentRole): Promise<ResolvedAgent | null> {
@@ -315,23 +412,23 @@ export class EnsPolicyRegistry implements PolicyRegistry {
   }
 
   /** True iff `signature` over `message` was made by the address `<role>.<parent>` resolves to, and the agent is active. */
-  async verifyRoleSignature(role: AgentRole, message: string, signature: Hex): Promise<boolean> {
-    const agent = await this.resolve(role);
+  async verifyRoleSignature(role: AgentRole, message: string, signature: Hex, opts: { fresh?: boolean } = { fresh: true }): Promise<boolean> {
+    const agent = await this.resolve(role, { fresh: opts.fresh ?? true });
     if (!agent || agent.policy.status !== 'active') return false;
-    return safeVerify(agent.address, message, signature);
+    return safeVerify(this.client, agent.address, message, signature);
   }
 }
 
-async function safeVerify(address: Address, message: string, signature: Hex): Promise<boolean> {
+async function safeVerify(client: ReadClient, address: Address, message: string, signature: Hex): Promise<boolean> {
   try {
-    return await verifyMessage({ address, message, signature });
+    return await verifyMessage(client, { address, message, signature });
   } catch {
     return false;
   }
 }
 
 /**
- * Verify that `signature` over `message` (EIP-191 personal_sign) was made by the
+ * Verify that `signature` over `message` (EIP-191 personal_sign or ERC-1271) was made by the
  * address `ensName` currently resolves to. Any error or missing addr → false.
  * This checks identity only; use `EnsPolicyRegistry.verifyRoleSignature` to also require `active`.
  */
@@ -339,7 +436,7 @@ export async function verifyAgentSignature(client: ReadClient, ensName: string, 
   try {
     const address = await getEnsAddress(client, { name: normalize(ensName) });
     if (!address) return false;
-    return await safeVerify(address, message, signature);
+    return await safeVerify(client, address, message, signature);
   } catch {
     return false;
   }

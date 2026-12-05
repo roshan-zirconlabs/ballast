@@ -47,6 +47,7 @@ const recordAbi = [
   { type: 'function', name: 'text', stateMutability: 'view', inputs: [{ type: 'bytes32' }, { type: 'string' }], outputs: [{ type: 'string' }] },
   { type: 'function', name: 'addr', stateMutability: 'view', inputs: [{ type: 'bytes32' }], outputs: [{ type: 'address' }] },
   { type: 'function', name: 'addr', stateMutability: 'view', inputs: [{ type: 'bytes32' }, { type: 'uint256' }], outputs: [{ type: 'bytes' }] },
+  { type: 'function', name: 'data', stateMutability: 'view', inputs: [{ type: 'bytes32' }, { type: 'string' }], outputs: [{ type: 'bytes' }] },
 ] as const;
 
 const unauthorisedAbi = [{ type: 'error', name: 'Unauthorised', inputs: [] }] as const;
@@ -161,6 +162,9 @@ export class FakeEns {
     if (inner.functionName === 'text') {
       const v = this.texts.get(node)?.get(inner.args[1] as string) ?? '';
       out = encodeAbiParameters([{ type: 'string' }], [v]);
+    } else if (inner.functionName === 'data') {
+      const v = this.data.get(node)?.get(inner.args[1] as string) ?? '0x';
+      out = encodeAbiParameters([{ type: 'bytes' }], [v]);
     } else if (inner.args.length === 1) {
       out = encodeAbiParameters([{ type: 'address' }], [this.addrs.get(node) ?? '0x0000000000000000000000000000000000000000']);
     } else {

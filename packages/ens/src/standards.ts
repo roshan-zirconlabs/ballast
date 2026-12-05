@@ -103,6 +103,14 @@ export function encodeAccountsChains(chainIds: readonly number[]): Hex {
   );
 }
 
+export function decodeAccountsChains(data: Hex): number[] {
+  if (data === '0x') return [];
+  const n = (data.length - 2) / 64;
+  if (!Number.isInteger(n)) throw new Error('accounts-chains is not a sequence of 32-byte words');
+  const vals = decodeAbiParameters(Array.from({ length: n }, () => ({ type: 'uint256' as const })), data) as bigint[];
+  return vals.map((v) => Number(v));
+}
+
 export function encodeAccountsList(accounts: Address[]): Hex {
   return encodeAbiParameters(accounts.map(() => ({ type: 'address' as const })), accounts.map((a) => getAddress(a)));
 }
@@ -170,23 +178,26 @@ export interface OwnedAccountInput {
 /** ENSIP-28 data records for one name: the list, each proof, and `accounts-chains`. */
 export function ownedAccountData(listings: readonly OwnedAccountInput[]): Record<string, Hex> {
   if (listings.length === 0) return {};
-  const byChain = new Map<number, OwnedAccountInput[]>();
+  const byChain = new Map<number, Map<string, OwnedAccountInput>>();
   for (const item of listings) {
     if (!Number.isInteger(item.chainId) || item.chainId <= 0) throw new Error(`chain id must be a positive integer, got ${item.chainId}`);
     if (item.expiresAt === 0n) throw new Error('ENSIP-28 expiresAt must be non-zero');
     if (item.signature === '0x') throw new Error('ENSIP-28 signature must not be empty');
-    const group = byChain.get(item.chainId) ?? [];
-    group.push({ ...item, account: getAddress(item.account) });
+    const addr = getAddress(item.account);
+    const group = byChain.get(item.chainId) ?? new Map<string, OwnedAccountInput>();
+    group.set(addr.toLowerCase(), { ...item, account: addr });
     byChain.set(item.chainId, group);
   }
   const data: Record<string, Hex> = {};
-  for (const [chainId, items] of byChain) {
+  const chainIds = [...byChain.keys()].sort((a, b) => a - b);
+  for (const chainId of chainIds) {
+    const items = [...byChain.get(chainId)!.values()];
     data[accountsKey(chainId)] = encodeAccountsList(items.map((i) => i.account));
     for (const item of items) {
       data[accountProofKey(chainId, item.account)] = encodeAccountProof(item.expiresAt, item.signature);
     }
   }
-  data[ACCOUNTS_CHAINS_KEY] = encodeAccountsChains([...byChain.keys()]);
+  data[ACCOUNTS_CHAINS_KEY] = encodeAccountsChains(chainIds);
   return data;
 }
 

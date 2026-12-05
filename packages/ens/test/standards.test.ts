@@ -60,7 +60,7 @@ describe('ENSIP-28', () => {
     expect(hederaLongZero('0.0.5449')).toBe(getAddress('0x0000000000000000000000000000000000001549'));
     expect(hederaOwnedAccount({ id: '0.0.5449', expiresAt, signature }).account).toBe(hederaLongZero('0.0.5449'));
 
-    const data = ownedAccountData([listing]);
+    const data = ownedAccountData([listing, listing]);
     expect(Object.keys(data).sort()).toEqual([
       ACCOUNTS_CHAINS_KEY,
       accountProofKey(296, signer.address),

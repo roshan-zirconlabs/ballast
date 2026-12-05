@@ -35,6 +35,7 @@ import type { TxSender } from './tx.js';
 import {
   ALL_ROLES,
   REGISTRY_ROLES,
+  RESOLVER_ROLES,
   SEPOLIA_V2,
   SUBNAME_OWNER_ROLES,
   permissionedRegistryAbi,
@@ -94,8 +95,14 @@ export class FleetManager {
     this.contracts = { ...SEPOLIA_V2, ...contracts };
   }
 
+  private normLabel(raw: string): string {
+    const label = normalize(raw.trim());
+    if (!label || label.includes('.')) throw new Error(`expected single-label subname, got "${raw}"`);
+    return label;
+  }
+
   name(label: string) {
-    return `${label}.${this.parentName}`;
+    return `${this.normLabel(label)}.${this.parentName}`;
   }
 
   /** UserRegistry attached to the parent, or null. */
@@ -110,14 +117,14 @@ export class FleetManager {
   async agentResolver(label: string): Promise<Address | null> {
     const sub = await this.subregistry();
     if (!sub) return null;
-    const r = await readContract(this.client, { address: sub, abi: permissionedRegistryAbi, functionName: 'getResolver', args: [label] });
+    const r = await readContract(this.client, { address: sub, abi: permissionedRegistryAbi, functionName: 'getResolver', args: [this.normLabel(label)] });
     return isZero(r) ? null : r;
   }
 
   private salt(kind: string, name: string): bigint {
     // https://docs.ens.domains/ensv2/verifiable-factory: keccak256(abi.encode(keccak256(kind), namehash(name), version)).
-    // version = current second, so a pruned agent can be spawned again with a fresh resolver.
-    const version = BigInt(Math.floor(Date.now() / 1000));
+    // version = current millisecond, so rapid re-spawns do not collide.
+    const version = BigInt(Date.now());
     return BigInt(keccak256(encodeAbiParameters(
       [{ type: 'bytes32' }, { type: 'bytes32' }, { type: 'uint256' }],
       [keccak256(stringToHex(kind)), namehash(name), version],
@@ -159,10 +166,11 @@ export class FleetManager {
 
   /** Create (or update) an agent subname with its records and delegated keys. */
   async spawn(input: SpawnInput): Promise<SpawnResult> {
-    const name = this.name(normalize(input.label));
+    const label = this.normLabel(input.label);
+    const name = this.name(label);
     const { registry, txs } = await this.ensureSubregistry();
     const calls = encodeRecordCalls(name, input.records);
-    let resolver = await this.agentResolver(input.label);
+    let resolver = await this.agentResolver(label);
     let registered = false;
     if (resolver) {
       await assertMayWrite(this.client, resolver, this.sender.address, name, input.records);
@@ -183,7 +191,7 @@ export class FleetManager {
         to: registry,
         data: encodeFunctionData({
           abi: permissionedRegistryAbi, functionName: 'register',
-          args: [input.label, this.sender.address, ZERO, resolver, SUBNAME_OWNER_ROLES, expiry],
+          args: [label, this.sender.address, ZERO, resolver, SUBNAME_OWNER_ROLES, expiry],
         }),
         label: `${name}: register subname`,
       });
@@ -192,6 +200,7 @@ export class FleetManager {
     }
     if (input.agent && input.delegateKeys?.length) {
       for (const key of input.delegateKeys) {
+        if (!registered && (await this.canEditText(label, key, input.agent))) continue;
         // EAC setter-scoped grant: only the selector and the key matter (FACTS.md §4).
         const setter = encodeFunctionData({ abi: permissionedResolverAbi, functionName: 'setText', args: ['0x', key, ''] });
         const g = await this.sender.send({
@@ -224,16 +233,17 @@ export class FleetManager {
 
   /** Can `account` edit text `key` on this agent's resolver? (EAC `hasRoles` at keccak256(key)) */
   async canEditText(label: string, key: string, account: Address): Promise<boolean> {
-    const resolver = await this.agentResolver(label);
+    const resolver = await this.agentResolver(this.normLabel(label));
     if (!resolver) return false;
     return readContract(this.client, {
       address: resolver, abi: permissionedResolverAdminAbi, functionName: 'hasRoles',
-      args: [BigInt(keccak256(stringToHex(key))), 1n << 4n, account],
+      args: [BigInt(keccak256(stringToHex(key))), RESOLVER_ROLES.SET_TEXT, account],
     });
   }
 
   /** Revoke, then burn the subname. */
-  async prune(label: string, revokedTexts: Record<string, string>): Promise<{ label: string; hash: Hex }[]> {
+  async prune(rawLabel: string, revokedTexts: Record<string, string>): Promise<{ label: string; hash: Hex }[]> {
+    const label = this.normLabel(rawLabel);
     const name = this.name(label);
     const sub = await this.subregistry();
     const resolver = await this.agentResolver(label);

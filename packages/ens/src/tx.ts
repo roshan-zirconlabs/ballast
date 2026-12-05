@@ -54,7 +54,7 @@ export function eoaSender(
       }
       const hash = await sendTransaction(wallet, { account: wallet.account, chain: wallet.chain ?? null, to: tx.to, data: tx.data });
       opts.log?.(`${tx.label}: ${hash}`);
-      const receipt = await waitForTransactionReceipt(client, { hash });
+      const receipt = await waitForTransactionReceipt(client, { hash, timeout: 120_000 });
       if (receipt.status !== 'success') throw new Error(`${tx.label}: transaction ${hash} reverted`);
       return { hash, logs: receipt.logs };
     },

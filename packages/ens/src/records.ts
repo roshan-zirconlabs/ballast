@@ -60,6 +60,6 @@ export function textsToPolicy(
   if (typeof max !== 'string' || !DECIMAL.test(max)) return null;
   const maxUsdPerPlan = Number(max);
   if (!Number.isFinite(maxUsdPerPlan)) return null;
-  if (typeof updatedAt !== 'string' || updatedAt.length === 0) return null;
+  if (typeof updatedAt !== 'string' || updatedAt.length === 0 || Number.isNaN(Date.parse(updatedAt))) return null;
   return { ens, role, status, maxUsdPerPlan, updatedAt };
 }

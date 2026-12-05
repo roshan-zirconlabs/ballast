@@ -81,7 +81,7 @@ export function createSepoliaRegistry(
   sender?: TxSender;
   registry: EnsPolicyRegistry;
 } {
-  const transport = http(env.rpcUrl);
+  const transport = http(env.rpcUrl, { timeout: 15_000 });
   const client = createPublicClient({ chain: sepolia, transport, batch: { multicall: true } });
   const wallet = env.managerKey
     ? createWalletClient({ chain: sepolia, transport, account: privateKeyToAccount(env.managerKey) })

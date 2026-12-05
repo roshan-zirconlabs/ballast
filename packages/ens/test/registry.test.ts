@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentPolicy } from '@ballast/core';
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import { namehash } from 'viem/ens';
-import { EnsPolicyRegistry, verifyAgentSignature } from '../src/registry.js';
+import { EnsPolicyRegistry, readEnsData, verifyAgentSignature } from '../src/registry.js';
 import { KEYS, textsToPolicy, policyToTexts } from '../src/records.js';
 import { accountProofKey, accountsKey, consentTypedData, encodeAccountProof, hederaOwnedAccount } from '../src/standards.js';
 import { FakeEns } from './fakeEns.js';
@@ -37,6 +37,7 @@ describe('records', () => {
     ['non-numeric max', { [KEYS.maxUsdPerPlan]: '1e3' }],
     ['role mismatch', { [KEYS.role]: 'reader' }],
     ['missing updatedAt', { [KEYS.updatedAt]: null }],
+    ['invalid updatedAt', { [KEYS.updatedAt]: 'not-a-date' }],
   ])('rejects %s', (_n, patch) => {
     expect(textsToPolicy('planner', 'p', { ...policyToTexts(policy()), ...patch })).toBeNull();
   });
@@ -76,6 +77,32 @@ describe('EnsPolicyRegistry', () => {
     expect(stored?.get(accountsKey(296))).toBeTruthy();
     expect(stored?.get(accountProofKey(296, planner.address))).toBe(encodeAccountProof(expiresAt, signature));
     expect((await registry.get('planner'))?.status).toBe('active');
+  });
+
+  it('readEnsData and resolveProfile verify ENSIP-5/26/28 records and return null on missing resolver', async () => {
+    const { registry, client } = setup();
+    const expiresAt = 1_700_000_000n + 86_400n;
+    const node = namehash(`planner.${PARENT}`);
+    const signature = await planner.signTypedData(consentTypedData({
+      recordsChainId: 11155111, node, accountChainId: 296, account: planner.address, expiresAt,
+    }));
+    await registry.writeAgent({
+      policy: policy(),
+      address: planner.address,
+      description: 'Planner',
+      endpoints: { web: 'https://ballast-treasury.vercel.app' },
+      ownedAccounts: [hederaOwnedAccount({ id: '0.0.1001', evmAddress: planner.address, expiresAt, signature })],
+    });
+    expect(await readEnsData(client, `planner.${PARENT}`, 'missing-key')).toBeNull();
+    expect(await readEnsData(client, 'unregistered.other.eth', accountsKey(296))).toBeNull();
+    const profile = await registry.resolveProfile('planner', { nowSec: 1_700_000_000n, recordsChainId: 11155111 });
+    expect(profile).toMatchObject({
+      description: 'Planner',
+      manager: MANAGER,
+      endpoints: { web: 'https://ballast-treasury.vercel.app' },
+      ownedAccountChains: [296],
+      hederaAccounts: [{ account: planner.address, verified: true }],
+    });
   });
 
   it('missing records → null (fail closed)', async () => {
