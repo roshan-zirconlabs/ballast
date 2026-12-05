@@ -190,3 +190,4 @@ and broadcast elsewhere (`SEPOLIA_SEND_RPC_URL`). Use `pnpm --filter @ballast/go
 ## AI Attribution
 
 This project was built with Claude Code acting as technical lead, with Gemini and Grok coding workers operating via opencode and Google Antigravity CLI workers (`agy`). At runtime, the product itself employs Google Gemini and xAI Grok models across its reader, planner, and challenger roles.
+# ballast
