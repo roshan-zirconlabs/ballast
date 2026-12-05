@@ -3,9 +3,10 @@
  * Aliased in by next.config.ts only when BALLAST_MODE=live and the three packages exist.
  * All secrets are read lazily from env at request time on the server; nothing here reaches the browser.
  */
-import { MockPolicyRegistry, type PolicyRegistry } from '@ballast/core';
+import { MockPolicyRegistry, type AgentRole, type PolicyRegistry } from '@ballast/core';
 import { agentsFromEnv, type Env } from '@ballast/agents';
 import {
+  buildBallastIdentities,
   buildScheduleSignTransaction,
   createHederaAdapters,
   loadConfig,
@@ -13,7 +14,8 @@ import {
   scheduleSignBase64,
 } from '@ballast/hedera';
 import { createSepoliaRegistry, readEnsEnv } from '@ballast/ens';
-import type { LivePorts } from '../ports';
+import { readSepoliaGovernanceSnapshot } from '@ballast/governance';
+import type { LiveGovernanceInfo, LivePorts } from '../ports';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -84,11 +86,49 @@ export async function createLivePorts(env: Env = process.env): Promise<LivePorts
         }
       : undefined;
 
+  const identities: Partial<Record<AgentRole, string>> = {};
+  for (const item of buildBallastIdentities({ operatorId: cfg.operatorId })) {
+    identities[item.role] = item.uaid;
+  }
+
+  const rpcUrl = env.SEPOLIA_RPC_URL?.trim();
+  const parentName = env.ENS_PARENT_NAME?.trim();
+  const accountAddr = env.BLOX_ACCOUNT_ADDRESS?.trim();
+  const gateAddr = env.BALLAST_GATE_ADDRESS?.trim();
+  const readGovernance = rpcUrl && parentName && accountAddr && gateAddr
+    ? async (): Promise<LiveGovernanceInfo | null> => {
+        const snap = await readSepoliaGovernanceSnapshot({
+          rpcUrl,
+          account: accountAddr,
+          gate: gateAddr,
+          parentName,
+        });
+        return {
+          account: snap.account,
+          gate: snap.gate,
+          owner: snap.owner,
+          timelockSec: Number(snap.timelockSec),
+          revokeOpen: snap.revokeOpen,
+          setPolicyOpen: snap.setPolicyOpen,
+          rawSetTextBlocked: snap.rawSetTextBlocked,
+          pending: snap.pending.map((p) => ({
+            txId: p.txId.toString(),
+            ensName: p.ensName ?? parentName,
+            action: p.action,
+            active: p.change?.active ?? null,
+            maxUsd: p.change ? p.change.maxUsdPerPlan.toString() : null,
+            releaseAt: new Date(Number(p.releaseTime) * 1000).toISOString(),
+          })),
+        };
+      }
+    : undefined;
+
   return {
     reader: agents.reader,
     planner: agents.planner,
     challenger: agents.challenger,
     llms: agents.llms,
+    identities,
     priceFeed: hedera.priceFeed,
     auditLog: hedera.auditLog,
     scheduler: hedera.swapScheduler,
@@ -96,6 +136,8 @@ export async function createLivePorts(env: Env = process.env): Promise<LivePorts
     topicId: cfg.auditTopicId ?? null,
     treasuryId: cfg.treasuryId,
     ensConfigured,
+    readHistory: hedera.auditLog ? () => hedera.auditLog!.readHistory(hedera.mirror, { limit: 15, order: 'desc' }) : undefined,
+    ...(readGovernance ? { readGovernance } : {}),
     buildScheduleSignBase64: (scheduleId: string) =>
       scheduleSignBase64({ scheduleId, payerAccountId: cfg.treasuryId }),
     ...(demoTreasurySign ? { demoTreasurySign } : {}),

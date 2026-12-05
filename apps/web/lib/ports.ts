@@ -1,8 +1,8 @@
 import 'server-only';
 import {
   demoMarket, MockAuditLog, MockPolicyRegistry, MockSwapScheduler,
-  type AuditLog, type Challenger, type HcsReceipt, type MarketSnapshot, type Planner, type PolicyRegistry,
-  type PriceFeed, type Reader, type SwapScheduler,
+  type AgentRole, type AuditLog, type AuditMessage, type Challenger, type HcsReceipt,
+  type MarketSnapshot, type Planner, type PolicyRegistry, type PriceFeed, type Reader, type SwapScheduler,
 } from '@ballast/core';
 import { MockChallenger, MockPlanner, MockReader } from './mock/agents';
 import type { Mode } from './view';
@@ -19,6 +19,18 @@ export interface AgentModels {
 
 export interface LiveScheduler extends SwapScheduler {
   attachHcs?(scheduleId: string, receipt: HcsReceipt): void;
+  cancel?(scheduleId: string): Promise<{ txId: string }>;
+}
+
+export interface LiveGovernanceInfo {
+  account: string;
+  gate: string;
+  owner: string;
+  timelockSec: number;
+  revokeOpen: boolean;
+  setPolicyOpen: boolean;
+  rawSetTextBlocked: boolean;
+  pending: { txId: string; ensName: string; action: string; active: boolean | null; maxUsd: string | null; releaseAt: string }[];
 }
 
 export interface LivePorts {
@@ -35,6 +47,12 @@ export interface LivePorts {
   ensConfigured: boolean;
   /** Live model identities (provider:model) per role; undefined in mock mode. */
   llms?: AgentModels;
+  /** Deterministic HCS-14 UAIDs per agent role. */
+  identities?: Partial<Record<AgentRole, string>>;
+  /** Optional mirror history reader for HCS topic rehydration on startup. */
+  readHistory?: () => Promise<{ msg: AuditMessage; receipt: HcsReceipt }[]>;
+  /** Optional keyless Bloxchain governance snapshot reader. */
+  readGovernance?: () => Promise<LiveGovernanceInfo | null>;
   /** Builds an unsigned, frozen ScheduleSign tx (base64) for HashPack co-signing. */
   buildScheduleSignBase64?: (scheduleId: string) => string;
   /** Server-side demo treasury signer; present only when BALLAST_DEMO_SIGNER=1. */

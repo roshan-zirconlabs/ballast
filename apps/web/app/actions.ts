@@ -86,8 +86,23 @@ export async function recordSignatureAction(obligationId: unknown, account: unkn
   if (denied) return bad(denied);
   if (typeof obligationId !== 'string' || !OB_ID.test(obligationId)) return bad('Bad obligation id.');
   if (typeof account !== 'string' || !/^0\.0\.\d{1,10}$/.test(account)) return bad('Bad account id.');
-  if (typeof txId !== 'string' || !/^0\.0\.\d{1,10}@\d{1,12}\.\d{1,9}$/.test(txId)) return bad('Bad transaction id.');
-  return respond(await engine.recordSignature(obligationId, account, txId));
+  const rawTx = typeof txId === 'string' ? txId.trim() : '';
+  const dashMatch = rawTx.match(/^(0\.0\.\d{1,10})-(\d{1,12})-(\d{1,9})$/);
+  const normalizedTx = dashMatch ? `${dashMatch[1]}@${dashMatch[2]}.${dashMatch[3]}` : rawTx;
+  if (!/^0\.0\.\d{1,10}@\d{1,12}\.\d{1,9}$/.test(normalizedTx)) return bad('Bad transaction id.');
+  return respond(await engine.recordSignature(obligationId, account, normalizedTx));
+}
+
+export async function confirmObligationAction(obligationId: unknown, answer: unknown): Promise<ActionResponse> {
+  const denied = await guard();
+  if (denied) return bad(denied);
+  if (typeof obligationId !== 'string' || !OB_ID.test(obligationId)) return bad('Bad obligation id.');
+  const note = typeof answer === 'string' ? answer.slice(0, 500) : '';
+  return respond(await engine.confirmObligation(obligationId, note));
+}
+
+export async function refreshAction(): Promise<ActionResponse> {
+  return respond(await engine.refreshMarket());
 }
 
 export async function faultAction(name: unknown, on: unknown): Promise<ActionResponse> {

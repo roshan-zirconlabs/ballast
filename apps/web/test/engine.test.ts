@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { injectAuditConfirmation, readStore, reset } from '../lib/engine';
+import { addDoc, confirmObligation, injectAuditConfirmation, readStore, reset } from '../lib/engine';
 
 describe('engine in mock mode', () => {
   beforeEach(async () => {
@@ -63,5 +63,23 @@ describe('engine in mock mode', () => {
     expect(after.execs.get(skylineDup!.id)?.state.s).toBe('logged');
     expect(after.plans.get(urgent!.id)?.finalVerdict).toBe('refuse');
     expect(after.execs.get(urgent!.id)?.state.s).toBe('logged');
+  });
+
+  it('allows confirming an unknown-payee custom invoice so it can proceed to convert', async () => {
+    const added = await addDoc({
+      kind: 'invoice',
+      from: 'billing@acme-custom.example',
+      text: 'Acme Custom — Invoice AC-77\nTotal: 180.00 USDC\nDue: 2026-12-08',
+    });
+    expect(added).toEqual({ ok: true });
+    const mid = await readStore();
+    const customOb = mid.obligations.find((o) => o.payee.includes('Acme Custom'));
+    expect(customOb).toBeDefined();
+    expect(mid.plans.get(customOb!.id)?.finalVerdict).toBe('ask');
+
+    const confirmed = await confirmObligation(customOb!.id, 'Approved vendor');
+    expect(confirmed).toEqual({ ok: true });
+    const after = await readStore();
+    expect(after.plans.get(customOb!.id)?.finalVerdict).toBe('convert');
   });
 });

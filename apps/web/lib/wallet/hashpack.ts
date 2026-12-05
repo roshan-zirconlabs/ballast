@@ -16,6 +16,24 @@ export interface WalletSession {
 
 let connector: DAppConnector | null = null;
 let signer: DAppSigner | null = null;
+const sessionListeners = new Set<(session: WalletSession | null) => void>();
+
+export function onSessionChange(cb: (session: WalletSession | null) => void): () => void {
+  sessionListeners.add(cb);
+  return () => { sessionListeners.delete(cb); };
+}
+
+function notifySession() {
+  signer = connector?.signers[0] ?? null;
+  const s = signer ? sessionFrom(signer) : null;
+  for (const cb of sessionListeners) cb(s);
+}
+
+/** Normalize "0.0.123-1700000000-000000001" → "0.0.123@1700000000.000000001". */
+export function normalizeHederaTxId(txId: string): string {
+  const m = txId.trim().match(/^(0\.0\.\d+)-(\d+)-(\d+)$/);
+  return m ? `${m[1]}@${m[2]}.${m[3]}` : txId.trim();
+}
 
 async function getConnector(projectId: string): Promise<DAppConnector> {
   if (connector) return connector;
@@ -35,6 +53,9 @@ async function getConnector(projectId: string): Promise<DAppConnector> {
     [wc.HederaChainId.Testnet],
   );
   await c.init({ logger: 'error' });
+  const client = (c as unknown as { walletConnectClient?: { on(ev: string, fn: () => void): void } }).walletConnectClient;
+  client?.on('session_update', notifySession);
+  client?.on('session_delete', notifySession);
   connector = c;
   return c;
 }
@@ -76,10 +97,13 @@ export async function signSchedule(txBase64: string): Promise<string> {
   const payload = (res && typeof res === 'object' && 'result' in res ? (res as { result: unknown }).result : res) as
     | { transactionId?: string; nodeId?: string; transactionHash?: string }
     | undefined;
-  if (payload?.transactionId && /^0\.0\.\d+@\d+\.\d+$/.test(payload.transactionId)) {
-    return payload.transactionId;
+  if (payload?.transactionId) {
+    const normalized = normalizeHederaTxId(payload.transactionId);
+    if (/^0\.0\.\d+@\d+\.\d+$/.test(normalized)) return normalized;
   }
-  return TransactionResponse.fromJSON(payload as Parameters<typeof TransactionResponse.fromJSON>[0]).transactionId.toString();
+  return normalizeHederaTxId(
+    TransactionResponse.fromJSON(payload as Parameters<typeof TransactionResponse.fromJSON>[0]).transactionId.toString(),
+  );
 }
 
 export function isUserRejection(e: unknown): boolean {

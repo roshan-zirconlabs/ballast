@@ -133,7 +133,7 @@ describe('readBench', () => {
     mockReadFile.mockResolvedValueOnce(
       JSON.stringify({
         meta: { generatedAt: '2026-12-04T13:45:01.520Z', chains: { reader: ['google:gemini-3.7-flash'], challenger: ['xai:grok-4.7'] } },
-        totals: { baseline: { correct: 0, total: 2 }, ballast: { correct: 1, total: 2 } },
+        totals: { baseline: { correct: 0, total: 2, unsafe: 2 }, ballast: { correct: 1, total: 2, unsafe: 0 } },
         cases: [
           {
             id: '01_northgate', covers: ['conditional payment'], expected: { verdict: 'ask' },
@@ -161,6 +161,7 @@ describe('readBench', () => {
       misses: ['05_amended: expected convert, Ballast said convert'],
       model: 'reader gemini-3.7-flash · challenger grok-4.7',
       ranAt: '2026-12-04T13:45:01.520Z',
+      unsafe: { ballast: 0, baseline: 2 },
     });
   });
 });

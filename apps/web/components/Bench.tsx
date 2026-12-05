@@ -14,7 +14,13 @@ export function Bench({ bench, mode }: { bench: BenchView; mode: Mode }) {
                 <div className="row" style={{ justifyContent: 'start', gap: 28 }}>
                   <div><div className="big" style={{ color: 'var(--cob)' }}>{bench.ballast}</div><b>Ballast</b></div>
                   <div><div className="big" style={{ color: 'var(--mute)' }}>{bench.baseline}</div><b>Pay-on-due rule</b></div>
+                  {bench.unsafe && (
+                    <div><div className="big" style={{ color: 'var(--mint)' }}>{bench.unsafe.ballast}</div><b>Unsafe vs {bench.unsafe.baseline}</b></div>
+                  )}
                 </div>
+                {bench.unsafe && (
+                  <p className="sub"><b>{bench.unsafe.ballast} unsafe trades</b> vs <b>{bench.unsafe.baseline}</b> by the simple rule — every Ballast miss held money back instead of moving it wrongly.</p>
+                )}
                 {bench.misses.length > 0 ? (
                   <div><b>Ballast misses</b><ul className="sub" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{bench.misses.map((m) => <li key={m}>{m}</li>)}</ul></div>
                 ) : <p>No misses in this run.</p>}
@@ -37,7 +43,7 @@ export function Bench({ bench, mode }: { bench: BenchView; mode: Mode }) {
                 </div>
               </div>
             </div>
-            <p className="sub" style={{ marginTop: 20 }}>From packages/agents/eval/results.json{bench.ranAt ? `, run ${bench.ranAt}` : ''}.</p>
+            <p className="sub" style={{ marginTop: 20 }}>From packages/agents/eval/results.json{bench.ranAt ? `, run ${bench.ranAt.replace('T', ' ').slice(0, 19)} UTC` : ''}.</p>
           </>
         ) : (
           <div className="box empty">

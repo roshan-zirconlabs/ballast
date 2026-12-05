@@ -18,7 +18,7 @@ import {
   type ExecState, type HcsReceipt, type Limits, type MarketSnapshot, type Obligation, type SourceDoc,
 } from '@ballast/core';
 import { createPorts } from './wiring';
-import type { Ports } from './ports';
+import type { LiveGovernanceInfo, Ports } from './ports';
 
 export const ROLES: AgentRole[] = ['reader', 'challenger', 'planner'];
 const SCHEDULE_TTL_MS = 30 * 60_000;
@@ -49,7 +49,9 @@ export interface Store {
   policies: Record<AgentRole, AgentPolicy | null>;
   ensTx: Partial<Record<AgentRole, string>>;
   market: MarketSnapshot | null;
-  errors: { rpc: string | null; agents: string | null; ens: string | null; live: string | null };
+  governance: LiveGovernanceInfo | null;
+  lastMarketRefreshMs: number;
+  errors: { rpc: string | null; agents: string | null; ens: string | null; live: string | null; governance: string | null };
   docSeq: number;
   updatedAt: string;
 }
@@ -58,7 +60,7 @@ const g = globalThis as unknown as { __ballast?: Promise<Store>; __ballastLock?:
 
 async function freshStore(): Promise<Store> {
   let ports: Ports;
-  const errors: Store['errors'] = { rpc: null, agents: null, ens: null, live: null };
+  const errors: Store['errors'] = { rpc: null, agents: null, ens: null, live: null, governance: null };
   try {
     ports = await createPorts();
   } catch (e) {
@@ -66,6 +68,12 @@ async function freshStore(): Promise<Store> {
     errors.live = msg(e);
     const { createMockPorts } = await import('./ports');
     ports = { ...createMockPorts(), mode: 'live', demo: null };
+  }
+  const initialAudit = await ports.readHistory?.().catch(() => []) ?? [];
+  let governance: LiveGovernanceInfo | null = null;
+  if (ports.readGovernance) {
+    try { governance = await ports.readGovernance(); }
+    catch (e) { errors.governance = msg(e); }
   }
   return {
     ports,
@@ -77,10 +85,12 @@ async function freshStore(): Promise<Store> {
     execs: new Map(),
     tokens: new Map(),
     nextToken: 42,
-    audit: [],
+    audit: initialAudit,
     policies: { reader: null, challenger: null, planner: null },
     ensTx: {},
     market: null,
+    governance,
+    lastMarketRefreshMs: 0,
     errors,
     docSeq: 0,
     updatedAt: new Date().toISOString(),
@@ -115,7 +125,9 @@ function today(s: Store): string {
 
 async function publish(s: Store, m: AuditMessage): Promise<HcsReceipt> {
   const receipt = await s.ports.auditLog.publish(m);
-  s.audit.push({ msg: m, receipt });
+  if (!s.audit.some((x) => x.receipt.sequence === receipt.sequence && x.receipt.topicId === receipt.topicId)) {
+    s.audit.push({ msg: m, receipt });
+  }
   return receipt;
 }
 
@@ -140,6 +152,7 @@ async function run(s: Store): Promise<void> {
 
   try {
     s.market = await s.ports.priceFeed.snapshot();
+    s.lastMarketRefreshMs = Date.now();
     s.errors.rpc = null;
   } catch (e) {
     s.market = null;
@@ -182,10 +195,11 @@ async function run(s: Store): Promise<void> {
       const challenge: Challenge = challenger?.status === 'active'
         ? await s.ports.challenger.challenge(o, plan, m, s.docs)
         : { veto: plan.verdict === 'convert', objections: ['challenger.ballast.eth is not active, so no second check ran. Convert is blocked until it is rehired.'] };
+      const wasSkipped = plan.verdict !== 'convert' && challenge.objections[0]?.startsWith('not challenged:');
       challengerModel = s.ports.mode === 'mock'
         ? 'mock'
         : challenger?.status === 'active'
-          ? (s.ports.llms?.challenger.id ?? 'unknown')
+          ? (wasSkipped ? 'skipped' : (s.ports.llms?.challenger.id ?? 'unknown'))
           : 'revoked';
       decision = decide({ obligation: o, plan, challenge, market: m, policy: s.policies.planner, limits, now: new Date() });
     } catch (e) {
@@ -277,6 +291,7 @@ async function refresh(s: Store): Promise<void> {
   if (executedAny) {
     try {
       s.market = await s.ports.priceFeed.snapshot();
+      s.lastMarketRefreshMs = Date.now();
     } catch {
       // Keep the previous s.market if re-reading fails; the swap still happened.
     }
@@ -288,7 +303,56 @@ async function refresh(s: Store): Promise<void> {
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
 export async function readStore(): Promise<Store> {
-  return locked(async (s) => { await refresh(s); return s; });
+  return locked(async (s) => {
+    await refresh(s);
+    if (s.market && s.lastMarketRefreshMs > 0 && Date.now() - s.lastMarketRefreshMs > 30_000) {
+      try {
+        s.market = await s.ports.priceFeed.snapshot();
+        s.lastMarketRefreshMs = Date.now();
+        s.errors.rpc = null;
+      } catch {
+        // Keep previous snapshot on background TTL refresh error.
+      }
+    }
+    return s;
+  });
+}
+
+export async function refreshMarket(): Promise<ActionResult> {
+  return locked(async (s) => {
+    await refresh(s);
+    try {
+      s.market = await s.ports.priceFeed.snapshot();
+      s.lastMarketRefreshMs = Date.now();
+      s.errors.rpc = null;
+    } catch (e) {
+      s.errors.rpc = msg(e);
+      return { ok: false, error: `Market refresh failed: ${msg(e)}` };
+    }
+    if (s.ports.readGovernance) {
+      try { s.governance = await s.ports.readGovernance(); s.errors.governance = null; }
+      catch (e) { s.errors.governance = msg(e); }
+    }
+    s.updatedAt = new Date().toISOString();
+    return { ok: true };
+  });
+}
+
+export async function confirmObligation(obligationId: string, answer: string): Promise<ActionResult> {
+  return locked(async (s) => {
+    const o = s.obligations.find((x) => x.id === obligationId);
+    if (!o) return { ok: false, error: 'Obligation not found.' };
+    s.docSeq += 1;
+    s.docs.push({
+      id: `conf-${s.docSeq}`,
+      kind: 'confirmation',
+      from: 'treasury-operator@team.local',
+      receivedAt: new Date().toISOString(),
+      text: `Confirmation for ${o.payee} (${o.id}): approved and confirmed (${answer.trim() || 'confirmed by operator'}).`,
+    });
+    await run(s);
+    return { ok: true };
+  });
 }
 
 export async function addDoc(input: { kind: SourceDoc['kind']; from: string; text: string }): Promise<ActionResult> {
@@ -323,10 +387,11 @@ export async function setAgent(role: AgentRole, hire: boolean): Promise<ActionRe
       return { ok: false, error: `ENS write failed: ${msg(e)}` };
     }
     if (!hire && role === 'planner') {
-      // Executor refuses anything the revoked planner produced that is not executed yet.
+      // Executor refuses anything the revoked planner produced that is not executed yet, and cancels pending schedules.
       for (const rec of s.execs.values()) {
         if (rec.state.s === 'scheduled' || rec.state.s === 'awaiting_signature') {
-          rec.state = { s: 'rejected', reason: 'planner.ballast.eth was revoked before the swap was signed. The executor will not co-sign; the schedule is left to expire.' };
+          await s.ports.scheduler.cancel?.(rec.state.scheduleId).catch(() => null);
+          rec.state = { s: 'rejected', reason: 'planner.ballast.eth was revoked before the swap was signed. Pending schedule cancelled; the executor refuses.' };
           rec.locked = false;
         }
       }

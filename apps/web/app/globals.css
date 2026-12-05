@@ -56,7 +56,7 @@ nav.top-nav{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-cont
 .v.convert{background:var(--mint)}.v.wait{background:var(--lem)}.v.ask{background:var(--cob);color:#fff}.v.refuse{background:var(--tom)}.v.none{background:var(--soft);color:var(--ink);border-color:var(--line)}
 .v.paid{background:var(--card);color:var(--ink);border-color:var(--line)}
 .sub{font-size:14px;color:var(--mute)}
-.dec{position:sticky;top:16px;overflow:hidden}
+.dec{position:sticky;top:16px;overflow:hidden;max-height:calc(100vh - 32px);overflow-y:auto}
 .dec .art{aspect-ratio:3/1}
 .dec .in{padding:20px;display:grid;gap:18px}
 .traits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -129,6 +129,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 details summary{cursor:pointer;font-weight:700}
 
 .bench{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:28px;align-items:start}
+.proofs{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:start}
 .score{padding:20px;display:grid;gap:14px}
 .score .big{font-size:clamp(44px,6vw,64px)}
 .bars{display:grid;gap:14px}
@@ -142,11 +143,12 @@ details summary{cursor:pointer;font-weight:700}
 .key i{width:16px;height:12px;border:2px solid var(--line);border-radius:3px}
 footer{border-top:3px solid var(--line);font-size:14px;color:var(--mute)}
 
-@media(max-width:900px){.main,.bench,.inbox{grid-template-columns:minmax(0,1fr)}.dec{position:static;order:-1}.crew{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}}
+@media(max-width:900px){.main,.bench,.inbox,.proofs{grid-template-columns:minmax(0,1fr)}.dec{position:static;order:-1;max-height:none;overflow:visible}.crew{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}}
 @media(max-width:600px){
   .queue,.crew{grid-template-columns:minmax(0,1fr)}
   .ag{display:grid;grid-template-columns:120px minmax(0,1fr)}
   .ag .face{border-bottom:0;border-right:3px solid var(--line);height:100%}
+  .ag .stamp{top:12px;left:-34px;right:auto;transform:rotate(-30deg)}
   .stats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .traits{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .bar{grid-template-columns:minmax(0,1fr) 48px}.bar .trk{grid-column:1/-1;order:3}

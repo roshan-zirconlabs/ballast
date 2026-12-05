@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Mode } from '@/lib/view';
 
 /**
@@ -30,6 +30,26 @@ export function useWallet(mode: Mode, cfg: { projectIdSet: boolean; treasuryId: 
     if (cfg.treasuryId && account !== cfg.treasuryId) return { s: 'wrong_account', account, expected: cfg.treasuryId };
     return { s: 'connected', account, network };
   }, [cfg.treasuryId]);
+
+  useEffect(() => {
+    if (mode !== 'live' || !cfg.projectIdSet) return;
+    let active = true;
+    let unsub: (() => void) | undefined;
+    (async () => {
+      try {
+        const hp = await import('@/lib/wallet/hashpack');
+        unsub = hp.onSessionChange((s) => {
+          if (!active) return;
+          setState(s ? classify(s.account, s.network) : { s: 'disconnected' });
+        });
+        const s = await hp.restore(process.env.NEXT_PUBLIC_WC_PROJECT_ID!);
+        if (active && s) setState(classify(s.account, s.network));
+      } catch {
+        // Session restore is best-effort; user can still click Connect manually.
+      }
+    })();
+    return () => { active = false; unsub?.(); };
+  }, [mode, cfg.projectIdSet, classify]);
 
   const connect = useCallback(async () => {
     if (state.s === 'unavailable') return;

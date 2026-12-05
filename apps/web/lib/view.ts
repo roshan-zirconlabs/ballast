@@ -72,7 +72,10 @@ export interface ObligationView {
     oracleAgeSec: number;
     violations: string[];
   } | null;
-  decision: { id: string; hash: string; decidedAt: string; oracle: number; pool: number } | null;
+  evidence?: { sourceId: string; quote: string }[];
+  conditions?: { description: string; met: boolean | null }[];
+  flags?: string[];
+  decision: { id: string; hash: string; decidedAt: string; oracle: number; pool: number; canonicalJson?: string } | null;
   exec: ExecView;
 }
 
@@ -82,6 +85,7 @@ export interface CrewView {
   name: string;
   ens: string;
   ensLink: string | null;
+  uaid?: string | null;
   job: string;
   policy: string;
   status: 'active' | 'revoked' | 'unknown';
@@ -102,7 +106,28 @@ export interface BenchRow { label: string; total: number; ballast: number; basel
 export type BenchView =
   | { state: 'missing' }
   | { state: 'invalid'; reason: string }
-  | { state: 'ok'; total: number; ballast: number; baseline: number; rows: BenchRow[]; misses: string[]; model: string | null; ranAt: string | null };
+  | {
+      state: 'ok';
+      total: number;
+      ballast: number;
+      baseline: number;
+      rows: BenchRow[];
+      misses: string[];
+      model: string | null;
+      ranAt: string | null;
+      unsafe?: { ballast: number; baseline: number };
+    };
+
+export interface GovernanceView {
+  account: LinkRef;
+  gate: LinkRef;
+  owner: string;
+  timelockHours: number;
+  revokeOpen: boolean;
+  setPolicyOpen: boolean;
+  rawSetTextBlocked: boolean;
+  pending: { txId: string; ensName: string; action: string; active: boolean | null; maxUsd: string | null; releaseAt: string }[];
+}
 
 export interface DeskView {
   mode: Mode;
@@ -124,12 +149,13 @@ export interface DeskView {
   headline: string;
   obligations: ObligationView[];
   crew: CrewView[];
-  docs: Pick<SourceDoc, 'id' | 'kind' | 'from' | 'receivedAt'>[];
+  docs: (Pick<SourceDoc, 'id' | 'kind' | 'from' | 'receivedAt'> & { text?: string })[];
   hasAuditConfirmation: boolean;
   audit: AuditView[];
-  errors: { rpc: string | null; agents: string | null; ens: string | null; live: string | null };
+  errors: { rpc: string | null; agents: string | null; ens: string | null; live: string | null; governance?: string | null };
   faults: { staleOracle: boolean; rpcError: boolean };
   bench: BenchView;
+  governance?: GovernanceView | null;
   wallet: { projectIdSet: boolean; treasuryId: string | null };
   ensConfigured: boolean;
   demoSignerEnabled: boolean;

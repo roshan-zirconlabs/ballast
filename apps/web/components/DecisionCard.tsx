@@ -1,4 +1,5 @@
 'use client';
+import { useEffect, useState } from 'react';
 import type { LinkRef, Mode, ObligationView } from '@/lib/view';
 import { CardArt } from './art';
 import type { WalletState } from './useWallet';
@@ -35,13 +36,13 @@ function Note({ n }: { n: LinkRef | string | null }) {
   return <small>{n.href ? <a href={n.href} target="_blank" rel="noreferrer">{n.label}<span className="vh"> (opens HashScan)</span></a> : n.label}</small>;
 }
 
-function minutesLeft(iso: string | null) {
-  if (!iso) return null;
-  const m = Math.round((Date.parse(iso) - Date.now()) / 60_000);
+function minutesLeft(iso: string | null, nowMs: number | null) {
+  if (!iso || nowMs === null) return null;
+  const m = Math.round((Date.parse(iso) - nowMs) / 60_000);
   return m > 0 ? `expires in ${m} min` : 'expiring';
 }
 
-function steps(o: ObligationView, sign: SignState): Step[] {
+function steps(o: ObligationView, sign: SignState, nowMs: number | null): Step[] {
   const e = o.exec;
   const convert = o.verdict === 'convert';
   const signedOrExec = !!e.signedBy || e.phase === 'executed';
@@ -52,7 +53,8 @@ function steps(o: ObligationView, sign: SignState): Step[] {
   else if (e.phase === 'rejected') s3 = { ...s3, state: 'fail', note: 'refused by executor' };
   else if (e.phase === 'expired') s3 = { ...s3, state: 'fail', note: 'expired unsigned' };
   else if (e.phase === 'scheduled' || e.phase === 'awaiting_signature') {
-    const n = sign.s === 'signing' ? 'confirm in wallet…' : sign.s === 'rejected' ? 'you rejected it; sign again when ready' : sign.s === 'failed' ? 'signing failed' : `waiting · ${minutesLeft(e.expiresAt) ?? ''}`;
+    const exp = minutesLeft(e.expiresAt, nowMs);
+    const n = sign.s === 'signing' ? 'confirm in wallet…' : sign.s === 'rejected' ? 'you rejected it; sign again when ready' : sign.s === 'failed' ? 'signing failed' : exp ? `waiting · ${exp}` : 'waiting';
     s3 = { ...s3, state: sign.s === 'failed' || sign.s === 'rejected' ? 'fail' : 'now', note: n };
   }
   let s4: Step = { title: 'Swap executed', state: 'idle', note: null };
@@ -88,12 +90,23 @@ export function DecisionCard(props: {
   canInjectAudit: boolean;
   demoSignerEnabled?: boolean;
   onInjectAudit: () => void;
+  onConfirmAsk?: (answer: string) => void;
   onConnect: () => void;
   onSign: () => void;
   onDemoTreasurySign?: () => void;
   onExpire: () => void;
 }) {
   const { o, mode, wallet, sign, pending } = props;
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  const [answer, setAnswer] = useState('');
+  const [hashCheck, setHashCheck] = useState<{ id: string; ok: boolean; computed: string } | null>(null);
+  useEffect(() => {
+    setNowMs(Date.now());
+    const t = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => { setHashCheck(null); setAnswer(''); }, [o?.decision?.id]);
+
   if (!o) {
     return (
       <section className="box dec" aria-label="Decision">
@@ -103,10 +116,18 @@ export function DecisionCard(props: {
   }
   const e = o.exec;
   const signable = (e.phase === 'scheduled' || e.phase === 'awaiting_signature') && !e.signedBy;
-  const st = steps(o, sign);
+  const st = steps(o, sign, nowMs);
   const line = statusLine(o);
   const verdict = o.verdict ?? 'none';
   const paid = o.status === 'paid';
+
+  const verifyHash = async () => {
+    if (!o.decision?.canonicalJson || !globalThis.crypto?.subtle) return;
+    const bytes = new TextEncoder().encode(o.decision.canonicalJson);
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+    const computed = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    setHashCheck({ id: o.decision.id, ok: computed === o.decision.hash, computed });
+  };
 
   let primary: { label: string; onClick: () => void; disabled: boolean } | null = null;
   if (signable) {
@@ -125,7 +146,7 @@ export function DecisionCard(props: {
       <div className="in">
         <div className="row">
           <span className="tid">#{o.token} · {o.source}</span>
-          <span className={`v ${paid ? 'paid' : verdict}`}>{paid ? 'Paid' : o.verdict ?? 'Undecided'}</span>
+          <span className={`v ${paid ? 'paid' : verdict}`}>{paid ? 'Converted' : o.verdict ?? 'Undecided'}</span>
         </div>
         <h2 id="dec-h" style={{ margin: 0 }}>{o.payee}</h2>
         <div className="traits">
@@ -134,10 +155,35 @@ export function DecisionCard(props: {
           <div className="trait"><span>Pay in</span><b>{o.verdict === 'convert' && o.calc ? fmtHbar(o.calc.hbarToSwap) : '—'}</b></div>
         </div>
         {o.quote && <p className="quote">“{o.quote}”</p>}
+        {((o.conditions?.length ?? 0) > 0 || (o.flags?.length ?? 0) > 0) && (
+          <div className="row" style={{ justifyContent: 'start', gap: 6 }}>
+            {o.conditions?.map((c, i) => (
+              <span key={i} className="pill" style={{ fontSize: 12, padding: '3px 10px' }}>
+                {c.met === true ? '✓' : c.met === false ? '✕' : '?'} {c.description}
+              </span>
+            ))}
+            {o.flags?.map((f) => (
+              <span key={f} className="pill" style={{ fontSize: 12, padding: '3px 10px', borderColor: 'var(--tom)' }}>
+                flag: {f}
+              </span>
+            ))}
+          </div>
+        )}
         {o.reasons.length > 0 && (
-          <ul className="why">
-            {o.reasons.map((r, i) => <li key={i} className={r.label === 'Final' ? 'final' : undefined}><b>{r.label}</b><span>{r.text}</span></li>)}
-          </ul>
+          <div>
+            <p className="sub" style={{ fontWeight: 700, marginBottom: 6 }}>Council debate (Reader → Planner → Challenger → Code)</p>
+            <ul className="why">
+              {o.reasons.map((r, i) => <li key={i} className={r.label === 'Final' ? 'final' : undefined}><b>{r.label}</b><span>{r.text}</span></li>)}
+            </ul>
+          </div>
+        )}
+        {(o.evidence?.length ?? 0) > 0 && (
+          <details>
+            <summary>Verbatim evidence ({o.evidence!.length})</summary>
+            <ul className="why" style={{ marginTop: 8 }}>
+              {o.evidence!.map((ev, i) => <li key={i}><b>{ev.sourceId}</b><span>“{ev.quote}”</span></li>)}
+            </ul>
+          </details>
         )}
         {o.provenance && (
           <p className="sub provenance" style={{ fontSize: 12 }}>
@@ -165,8 +211,20 @@ export function DecisionCard(props: {
         {(sign.s === 'rejected' || sign.s === 'failed') && signable && <p className="err" role="alert">{sign.message}</p>}
         <div className="acts">
           {props.canInjectAudit && <button onClick={props.onInjectAudit} disabled={pending}>Audit confirmation arrives</button>}
+          {o.verdict === 'ask' && !props.canInjectAudit && props.onConfirmAsk && (
+            <div className="row" style={{ width: '100%', gap: 8 }}>
+              <input
+                value={answer}
+                onChange={(ev) => setAnswer(ev.target.value)}
+                placeholder="Confirm vendor or condition (e.g. Approved vendor)"
+                aria-label="Answer question"
+                style={{ flex: 1 }}
+              />
+              <button type="button" onClick={() => props.onConfirmAsk?.(answer)} disabled={pending}>Confirm &amp; re-run</button>
+            </div>
+          )}
           {primary ? <button className="go" onClick={primary.onClick} disabled={primary.disabled}>{primary.label}</button>
-            : <button className="go" disabled>{e.phase === 'executed' ? 'Signed' : 'Nothing to sign'}</button>}
+            : e.phase === 'executed' ? <button className="go" disabled>Signed</button> : null}
           {mode === 'live' && signable && props.demoSignerEnabled && props.onDemoTreasurySign && (
             <button type="button" className="demo-sign" onClick={props.onDemoTreasurySign} disabled={pending || sign.s === 'signing'}>
               Sign with demo treasury key (server)
@@ -179,6 +237,16 @@ export function DecisionCard(props: {
             <summary>Decision record</summary>
             <p className="hash" style={{ marginTop: 8 }}>sha256 {o.decision.hash}<br />id {o.decision.id} · {o.decision.decidedAt.replace('T', ' ').slice(0, 19)} UTC</p>
             {o.calc && o.calc.violations.length > 0 && <p className="hash">violations: {o.calc.violations.join(', ')}</p>}
+            {o.decision.canonicalJson && (
+              <div style={{ marginTop: 8, display: 'grid', gap: 6 }}>
+                <button type="button" className="sm" onClick={verifyHash} style={{ justifySelf: 'start' }}>Verify SHA-256 in browser</button>
+                {hashCheck && hashCheck.id === o.decision.id && (
+                  <p className="hash" style={{ color: hashCheck.ok ? 'var(--mint)' : 'var(--tom)' }}>
+                    {hashCheck.ok ? `✓ Verified sha256 match (${hashCheck.computed.slice(0, 16)}…)` : `✕ Hash mismatch (${hashCheck.computed})`}
+                  </p>
+                )}
+              </div>
+            )}
           </details>
         )}
       </div>

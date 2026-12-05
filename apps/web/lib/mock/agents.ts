@@ -76,7 +76,14 @@ export class MockReader implements Reader {
 
       const inj = sentences(p.doc.text).find((s) => INJECTION.test(s));
       if (inj) { flags.push('prompt_injection'); status = 'suspicious'; evidence.unshift({ sourceId: p.doc.id, quote: inj }); }
-      if (!KNOWN_PAYEE_DOMAINS.includes(domainOf(p.doc.from))) flags.push('unknown_payee');
+      const payeeWord = p.payee.split(/\s+/)[0]!.toLowerCase();
+      const confirmedPayee = notes.find((d) =>
+        d.kind === 'confirmation'
+        && (d.text.toLowerCase().includes(payeeWord) || domainOf(d.from) === domainOf(p.doc.from))
+        && CONFIRMED.test(d.text) && !NEGATIVE.test(d.text),
+      );
+      if (!KNOWN_PAYEE_DOMAINS.includes(domainOf(p.doc.from)) && !confirmedPayee) flags.push('unknown_payee');
+      else if (confirmedPayee) evidence.push({ sourceId: confirmedPayee.id, quote: confirmedPayee.text.split('\n')[0]!.trim() });
 
       const ob: Obligation = {
         id: `ob-${key.toLowerCase()}`,
@@ -108,7 +115,6 @@ export class MockReader implements Reader {
       }
 
       // Conditions from chats that mention this payee; met only by a matching confirmation.
-      const payeeWord = p.payee.split(/\s+/)[0]!.toLowerCase();
       for (const n of notes.filter((d) => d.kind === 'chat' && d.text.toLowerCase().includes(payeeWord))) {
         const s = sentences(n.text).find((x) => CONDITION.test(x));
         if (!s) continue;

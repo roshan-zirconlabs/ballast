@@ -56,6 +56,11 @@ export async function readBench(): Promise<BenchView> {
   const model = str(j.model) ?? chainsLabel(meta.chains) ?? str(meta.model);
   const ranAt = str(j.ranAt) ?? str(j.ran_at) ?? str(j.timestamp) ?? str(meta.generatedAt);
 
+  const totals = isObj(j.totals) ? j.totals : null;
+  const tBallast = totals && isObj(totals.ballast) ? num(totals.ballast.unsafe) : null;
+  const tBaseline = totals && isObj(totals.baseline) ? num(totals.baseline.unsafe) : null;
+  const unsafe = tBallast !== null && tBaseline !== null ? { ballast: tBallast, baseline: tBaseline } : undefined;
+
   if (Array.isArray(j.cases)) {
     const rows = new Map<string, BenchRow>();
     const misses: string[] = [];
@@ -78,7 +83,7 @@ export async function readBench(): Promise<BenchView> {
       rows.set(label, row);
     }
     if (!total) return { state: 'invalid', reason: 'results.json has no readable cases.' };
-    return { state: 'ok', total, ballast, baseline, rows: [...rows.values()], misses, model, ranAt };
+    return { state: 'ok', total, ballast, baseline, rows: [...rows.values()], misses, model, ranAt, ...(unsafe ? { unsafe } : {}) };
   }
 
   if (isObj(j.ballast) && isObj(j.baseline)) {

@@ -10,7 +10,7 @@ import type { NextConfig } from 'next';
  * without them.
  */
 const root = resolve(process.cwd(), '../..');
-const livePkgs = ['agents', 'hedera', 'ens'].map((p) => resolve(root, 'packages', p, 'package.json'));
+const livePkgs = ['agents', 'hedera', 'ens', 'governance'].map((p) => resolve(root, 'packages', p, 'package.json'));
 const liveWanted = process.env.BALLAST_MODE === 'live';
 const liveAvailable = livePkgs.every((p) => existsSync(p));
 const liveAdapters = liveWanted && liveAvailable ? './lib/live/adapters.ts' : './lib/live/stub.ts';
@@ -20,7 +20,7 @@ if (liveWanted && !liveAvailable) {
 
 const config: NextConfig = {
   reactStrictMode: true,
-  transpilePackages: ['@ballast/core', '@ballast/agents', '@ballast/hedera', '@ballast/ens'],
+  transpilePackages: ['@ballast/core', '@ballast/agents', '@ballast/hedera', '@ballast/ens', '@ballast/governance'],
   poweredByHeader: false,
   // lib/bench.ts reads the eval scoreboard from outside apps/web; ship it with the server bundle.
   outputFileTracingRoot: root,

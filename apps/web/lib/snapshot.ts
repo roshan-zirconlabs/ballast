@@ -1,10 +1,10 @@
 import 'server-only';
-import { daysUntil, demoPolicies, type AgentRole, type Decision, type HcsReceipt, type Obligation } from '@ballast/core';
+import { canonicalJson, daysUntil, demoPolicies, type AgentRole, type Decision, type HcsReceipt, type Obligation } from '@ballast/core';
 import { readBench } from './bench';
 import { readLimits, readStore, today, type ExecRecord, type Store } from './engine';
 import { violationText } from './labels';
-import { ens, hashscan } from './links';
-import type { AuditView, CrewView, DeskView, ExecView, LinkRef, ObligationView, ReasonLine } from './view';
+import { ens, etherscan, hashscan } from './links';
+import type { AuditView, CrewView, DeskView, ExecView, GovernanceView, LinkRef, ObligationView, ReasonLine } from './view';
 
 const CREW: Record<AgentRole, { token: string; name: string; job: string; colour: string; seed: number }> = {
   reader: { token: '001', name: 'Reader', job: 'Turns bills and chats into obligations, quoting evidence.', colour: '#2b4bff', seed: 41 },
@@ -112,7 +112,27 @@ function obligationView(s: Store, o: Obligation, day: string): ObligationView {
       oracleAgeSec: calc.oracleAgeSec,
       violations: [...calc.violations],
     } : null,
-    decision: d ? { id: d.id, hash: d.hash, decidedAt: d.decidedAt, oracle: d.market.oracleUsdPerHbar, pool: d.market.poolUsdPerHbar } : null,
+    evidence: o.evidence.map((e) => ({ sourceId: e.sourceId, quote: e.quote })),
+    conditions: o.conditions.map((c) => ({ description: c.description, met: c.met })),
+    flags: [...o.flags],
+    decision: d ? {
+      id: d.id,
+      hash: d.hash,
+      decidedAt: d.decidedAt,
+      oracle: d.market.oracleUsdPerHbar,
+      pool: d.market.poolUsdPerHbar,
+      canonicalJson: canonicalJson({
+        id: d.id,
+        obligationId: d.obligationId,
+        finalVerdict: d.finalVerdict,
+        plan: d.plan,
+        challenge: d.challenge,
+        calc: d.calc,
+        market: d.market,
+        policy: d.policy,
+        decidedAt: d.decidedAt,
+      }),
+    } : null,
     exec: execView(s, rec),
   };
 }
@@ -131,7 +151,8 @@ function crewView(s: Store): CrewView[] {
             : `≤ ${limit.toLocaleString('en-US')} USDC per plan`;
     const tx = s.ensTx[role];
     return {
-      role, token: c.token, name: c.name, ens: ensName, ensLink: s.ports.ensConfigured ? ens.name(ensName) : null, job: c.job, policy,
+      role, token: c.token, name: c.name, ens: ensName, ensLink: s.ports.ensConfigured ? ens.name(ensName) : null,
+      uaid: s.ports.identities?.[role] ?? null, job: c.job, policy,
       status: p ? p.status : 'unknown',
       lastTx: tx ? ens.tx(tx, tx.length > 20 ? `${tx.slice(0, 10)}…` : tx) : null,
       colour: c.colour, seed: c.seed,
@@ -184,12 +205,22 @@ export async function snapshot(): Promise<DeskView> {
     headline: parts.join(' '),
     obligations: obs,
     crew: crewView(s),
-    docs: s.docs.map(({ id, kind, from, receivedAt }) => ({ id, kind, from, receivedAt })),
+    docs: s.docs.map(({ id, kind, from, receivedAt, text }) => ({ id, kind, from, receivedAt, text })),
     hasAuditConfirmation: s.docs.some((d) => d.id === 'conf-na-final'),
     audit: auditView(s),
     errors: { ...s.errors },
     faults: s.ports.demo ? { ...s.ports.demo.faults } : { staleOracle: false, rpcError: false },
     bench,
+    governance: s.governance ? ({
+      account: etherscan.address(s.governance.account, `${s.governance.account.slice(0, 6)}…${s.governance.account.slice(-4)}`),
+      gate: etherscan.address(s.governance.gate, `${s.governance.gate.slice(0, 6)}…${s.governance.gate.slice(-4)}`),
+      owner: s.governance.owner,
+      timelockHours: Math.round(s.governance.timelockSec / 3600),
+      revokeOpen: s.governance.revokeOpen,
+      setPolicyOpen: s.governance.setPolicyOpen,
+      rawSetTextBlocked: s.governance.rawSetTextBlocked,
+      pending: s.governance.pending,
+    } satisfies GovernanceView) : null,
     wallet: { projectIdSet: !!process.env.NEXT_PUBLIC_WC_PROJECT_ID, treasuryId: s.ports.treasuryId },
     ensConfigured: s.ports.ensConfigured,
     demoSignerEnabled: s.ports.mode === 'live' && process.env.BALLAST_DEMO_SIGNER === '1' && !!s.ports.demoTreasurySign,
