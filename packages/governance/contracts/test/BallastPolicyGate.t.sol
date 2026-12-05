@@ -98,4 +98,50 @@ contract BallastPolicyGateTest {
         for (uint256 i = 0; i < s.length; i++) parsed = parsed * 10 + (uint8(s[i]) - 48);
         require(parsed == v, "roundtrip");
     }
+
+    function test_staleSetPolicyRevertsAfterNewerRevoke() public {
+        vm.prank(ACCOUNT);
+        gate.revokeAgent(PLANNER, "2026-12-05T12:00:00.000Z");
+        vm.prank(ACCOUNT);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                BallastPolicyGate.StalePolicyUpdate.selector,
+                "2026-12-05T11:00:00.000Z",
+                "2026-12-05T12:00:00.000Z"
+            )
+        );
+        gate.setPolicy(PLANNER, true, 2000, "2026-12-05T11:00:00.000Z");
+
+        vm.prank(ACCOUNT);
+        gate.setPolicy(PLANNER, true, 2000, "2026-12-05T13:00:00.000Z");
+        require(_eq(resolver.text(PLANNER, "ballast.status"), "active"), "reinstated");
+    }
+
+    function test_perAgentResolverOverrideRoutesWrites() public {
+        MockTextResolver readerResolver = new MockTextResolver();
+        readerResolver.grantTextKey("ballast.status", address(gate));
+        readerResolver.grantTextKey("ballast.maxUsdPerPlan", address(gate));
+        readerResolver.grantTextKey("ballast.updatedAt", address(gate));
+        bytes memory readerName = hex"06726561646572" hex"0762616c6c61737403657468" hex"00";
+
+        vm.prank(ACCOUNT);
+        gate.setAgentResolver(readerName, address(readerResolver));
+        vm.prank(ACCOUNT);
+        gate.revokeAgent(readerName, "2026-12-05T12:00:00.000Z");
+        require(_eq(readerResolver.text(readerName, "ballast.status"), "revoked"), "reader resolver");
+        require(_eq(resolver.text(readerName, "ballast.status"), ""), "default untouched");
+    }
+
+    function test_rejectsMalformedConstructorAndOverlongLabels() public {
+        vm.expectRevert(abi.encodeWithSelector(BallastPolicyGate.InvalidParent.selector));
+        new BallastPolicyGate(ACCOUNT, address(resolver), hex"056100");
+
+        bytes memory longLabel = new bytes(1 + 64 + PARENT.length);
+        longLabel[0] = 0x40;
+        for (uint256 i = 0; i < 64; i++) longLabel[1 + i] = "a";
+        for (uint256 i = 0; i < PARENT.length; i++) longLabel[65 + i] = PARENT[i];
+        vm.prank(ACCOUNT);
+        vm.expectRevert(abi.encodeWithSelector(BallastPolicyGate.NameOutsideParent.selector, longLabel));
+        gate.revokeAgent(longLabel, "t");
+    }
 }
