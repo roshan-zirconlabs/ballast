@@ -1,5 +1,5 @@
 import type { LlmClient, LlmRequest } from './llm.js';
-import { extractJsonText, isFallbackError, noteModel, postJson, type FetchLike } from './llm-shared.js';
+import { answerStore, extractJsonText, isFallbackError, noteModel, postJson, ProviderError, type FetchLike } from './llm-shared.js';
 
 export { resetProviderGates } from './llm-shared.js';
 
@@ -169,22 +169,35 @@ export class XaiLlm implements IdentifiedLlm {
   }
 }
 
+const QUOTA_COOLDOWN_MS = 120_000;
+const RATE_COOLDOWN_MS = 20_000;
+
 export class FallbackLlm implements IdentifiedLlm {
   answeredBy?: string;
+  private cooldownUntil = new Map<string, number>();
   constructor(readonly clients: IdentifiedLlm[]) {
     if (clients.length === 0) throw new Error('FallbackLlm needs at least one client');
   }
   private get current(): IdentifiedLlm {
-    return this.clients.find((c) => c.id === this.answeredBy) ?? this.clients[0]!;
+    const active = answerStore.getStore()?.model;
+    return this.clients.find((c) => c.id === active)
+      ?? this.clients.find((c) => c.id === this.answeredBy)
+      ?? this.clients[0]!;
   }
   /** identity of the client that answered last (first in the chain before any call) */
   get provider() { return this.current.provider; }
   get model() { return this.current.model; }
   get id() { return this.current.id; }
   async complete(req: LlmRequest): Promise<string> {
+    const now = Date.now();
+    // Try non-cooled-down clients first, keeping cooled-down ones as last-resort fallback.
+    const ready = this.clients.filter((c) => (this.cooldownUntil.get(c.id) ?? 0) <= now);
+    const cooled = this.clients.filter((c) => (this.cooldownUntil.get(c.id) ?? 0) > now);
+    const ordered = [...ready, ...cooled];
+
     let last: unknown;
-    for (let i = 0; i < this.clients.length; i++) {
-      const c = this.clients[i]!;
+    for (let i = 0; i < ordered.length; i++) {
+      const c = ordered[i]!;
       try {
         const text = await c.complete(req);
         this.answeredBy = c.id;
@@ -192,7 +205,14 @@ export class FallbackLlm implements IdentifiedLlm {
         return text;
       } catch (e) {
         last = e;
-        if (!isFallbackError(e) || i === this.clients.length - 1) throw e;
+        if (e instanceof ProviderError) {
+          if (e.status === 401 || e.status === 402 || e.status === 403) {
+            this.cooldownUntil.set(c.id, Date.now() + QUOTA_COOLDOWN_MS);
+          } else if (e.status === 429 || e.status === 503) {
+            this.cooldownUntil.set(c.id, Date.now() + RATE_COOLDOWN_MS);
+          }
+        }
+        if (!isFallbackError(e) || i === ordered.length - 1) throw e;
       }
     }
     throw last instanceof Error ? last : new Error('all providers failed');

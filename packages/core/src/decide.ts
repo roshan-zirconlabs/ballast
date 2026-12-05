@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { calculate, DEFAULT_LIMITS } from './calculator.js';
+import { ASK_OBLIGATION_FLAGS, calculate, DEFAULT_LIMITS } from './calculator.js';
 import type { AgentPolicy, Challenge, Decision, Limits, MarketSnapshot, Obligation, Plan, Verdict } from './types.js';
 
 /** Stable JSON: sorted keys, bigint as string. */
@@ -17,17 +17,22 @@ export function sha256Hex(s: string): string {
   return createHash('sha256').update(s).digest('hex');
 }
 
+const HARD_VIOLATIONS = new Set([
+  'prompt_injection', 'agent_policy_revoked', 'agent_policy_missing', 'over_agent_policy_limit',
+  'over_system_limit', 'over_oracle_spend_limit', 'obligation_duplicate', 'obligation_superseded',
+  'obligation_suspicious', 'obligation_cancelled', 'obligation_paid', 'oracle_price_invalid',
+  'pool_price_invalid', 'amount_not_positive', 'invalid_slippage',
+]);
+const ASK_VIOLATIONS = new Set<string>(['condition_unmet', ...ASK_OBLIGATION_FLAGS]);
+
 /**
  * Combine LLM plan + challenge + calculator into the final verdict.
  * Code has the last word: an LLM can only make the outcome MORE cautious.
  */
 export function finalVerdict(plan: Plan, challenge: Challenge, calcOk: boolean, violations: string[]): Verdict {
-  const hard = ['prompt_injection', 'agent_policy_revoked', 'agent_policy_missing', 'over_agent_policy_limit',
-    'over_system_limit', 'obligation_duplicate', 'obligation_superseded', 'obligation_suspicious', 'oracle_price_invalid'];
-  if (violations.some((v) => hard.includes(v))) return 'refuse';
+  if (violations.some((v) => HARD_VIOLATIONS.has(v))) return 'refuse';
   if (plan.verdict !== 'convert') return plan.verdict;
-  if (challenge.veto) return violations.includes('condition_unmet') ? 'ask' : 'wait';
-  if (!calcOk) return violations.includes('condition_unmet') ? 'ask' : 'wait';
+  if (challenge.veto || !calcOk) return violations.some((v) => ASK_VIOLATIONS.has(v)) ? 'ask' : 'wait';
   return 'convert';
 }
 

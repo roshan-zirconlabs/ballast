@@ -5,15 +5,15 @@
  */
 import type { SourceDoc } from '@ballast/core';
 
-const DELIM = /<\/?\s*(source_documents|document)\b/i;
+const DELIM = /<\s*\/?\s*(source_documents|document)\b/i;
 
 export function hasDelimiterBreakout(doc: SourceDoc): boolean {
-  return DELIM.test(doc.text) || DELIM.test(doc.from);
+  return DELIM.test(doc.text) || DELIM.test(doc.from) || DELIM.test(doc.id) || DELIM.test(doc.receivedAt);
 }
 
 const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 /** Neutralise anything that looks like our delimiters inside a document body. */
-const body = (s: string) => s.replace(/<(\/?\s*(?:source_documents|document)\b)/gi, '&lt;$1');
+const body = (s: string) => s.replace(/<(\s*\/?\s*(?:source_documents|document)\b)/gi, '&lt;$1');
 
 export function wrapDocs(docs: SourceDoc[]): string {
   const inner = docs.map((d) =>

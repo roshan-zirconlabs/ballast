@@ -132,6 +132,15 @@ describe('Planner: precomputed facts, code guard, fail-safe', () => {
     const p = await new LlmPlanner(new FakeLlm({ planner: [planOut('wait')] })).plan(obligation({ dueDate: '2026-12-20' }), market, DEMO_TODAY);
     expect(p.recheckBy).toBe('2026-12-13');
   });
+  it('code guard prevents LLM convert when due beyond horizon or reserve fails', async () => {
+    const far = await new LlmPlanner(new FakeLlm({ planner: [planOut('convert')] })).plan(obligation({ dueDate: '2026-12-25' }), market, DEMO_TODAY);
+    expect(far.verdict).toBe('wait');
+    expect(far.reasons.at(-1)).toMatch(/code guard/);
+  });
+  it('fail-safe respects prompt_injection even on open status', async () => {
+    const p = await new LlmPlanner(new FakeLlm({ planner: [new Error('500')] })).plan(obligation({ flags: ['prompt_injection'] }), market, DEMO_TODAY);
+    expect(p.verdict).toBe('refuse');
+  });
 });
 
 describe('Challenger', () => {

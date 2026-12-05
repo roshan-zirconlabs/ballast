@@ -30,19 +30,25 @@ export function limitsFromEnv(env: Record<string, string | undefined> = process.
   };
 }
 
+export const REFUSE_OBLIGATION_FLAGS = ['prompt_injection', 'cancelled'] as const;
+export const ASK_OBLIGATION_FLAGS = [
+  'unknown_payee', 'payee_changed', 'currency_mismatch', 'ambiguous', 'needs_human_review',
+  'amount_unverified', 'due_date_unverified', 'evidence_unverified', 'no_due_date', 'due_date_unclear', 'no_evidence',
+] as const;
+
 const TINYBARS_PER_HBAR = 100_000_000n;
 const USDC_UNITS = 1_000_000n;
 
 /** Round to integer of the smallest unit, always DOWN (never overspend / never over-promise). */
 function floorUnits(x: number, unitsPerWhole: bigint): bigint {
   if (!Number.isFinite(x) || x < 0) throw new Error(`bad amount ${x}`);
-  // integer math on micro-units avoids float drift for amounts < 9e9
-  return BigInt(Math.floor(x * Number(unitsPerWhole)));
+  // toFixed(6) eliminates IEEE-754 binary float drift (e.g. 4.1 * 1e6 = 4099999.9999999995) before flooring.
+  return BigInt(Math.floor(Number((x * Number(unitsPerWhole)).toFixed(6))));
 }
 
 function ceilUnits(x: number, unitsPerWhole: bigint): bigint {
   if (!Number.isFinite(x) || x < 0) throw new Error(`bad amount ${x}`);
-  return BigInt(Math.ceil(x * Number(unitsPerWhole)));
+  return BigInt(Math.ceil(Number((x * Number(unitsPerWhole)).toFixed(6))));
 }
 
 /**
@@ -60,42 +66,65 @@ export function calculate(
   const violations: string[] = [];
   const amountUsd = o.amountUsd;
 
-  if (!(amountUsd > 0)) violations.push('amount_not_positive');
-  if (!(m.oracleUsdPerHbar > 0)) violations.push('oracle_price_invalid');
-  if (!(m.poolUsdPerHbar > 0)) violations.push('pool_price_invalid');
+  if (!Number.isFinite(amountUsd) || !(amountUsd > 0)) violations.push('amount_not_positive');
+  if (!Number.isFinite(m.oracleUsdPerHbar) || !(m.oracleUsdPerHbar > 0)) violations.push('oracle_price_invalid');
+  if (!Number.isFinite(m.poolUsdPerHbar) || !(m.poolUsdPerHbar > 0)) violations.push('pool_price_invalid');
+  if (!Number.isFinite(limits.slippageBps) || limits.slippageBps < 0 || limits.slippageBps >= 10_000) {
+    violations.push('invalid_slippage');
+  }
 
-  const oracleAgeSec = Math.max(0, Math.floor((now.getTime() - Date.parse(m.oracleUpdatedAt)) / 1000));
-  if (!Number.isFinite(oracleAgeSec) || oracleAgeSec > limits.maxOracleAgeSec) violations.push('oracle_stale');
+  const rawAgeSec = Math.floor((now.getTime() - Date.parse(m.oracleUpdatedAt)) / 1000);
+  const oracleAgeSec = Number.isFinite(rawAgeSec) ? Math.max(0, rawAgeSec) : Number.POSITIVE_INFINITY;
+  if (!Number.isFinite(rawAgeSec) || rawAgeSec > limits.maxOracleAgeSec || rawAgeSec < -60) {
+    violations.push('oracle_stale');
+  }
 
-  if (amountUsd > limits.maxUsdPerPlan) violations.push('over_system_limit');
+  if (Number.isFinite(amountUsd) && amountUsd > limits.maxUsdPerPlan) violations.push('over_system_limit');
   if (policy) {
     if (policy.status !== 'active') violations.push('agent_policy_revoked');
-    else if (amountUsd > policy.maxUsdPerPlan) violations.push('over_agent_policy_limit');
+    else if (Number.isFinite(amountUsd) && amountUsd > policy.maxUsdPerPlan) violations.push('over_agent_policy_limit');
   } else {
     violations.push('agent_policy_missing');
   }
 
   if (o.status !== 'open') violations.push(`obligation_${o.status}`);
   if (o.flags.includes('prompt_injection')) violations.push('prompt_injection');
+  if (o.flags.includes('cancelled')) violations.push('obligation_cancelled');
+  for (const f of ASK_OBLIGATION_FLAGS) {
+    if (o.flags.includes(f)) violations.push(f);
+  }
   if (o.conditions.some((c) => c.met !== true)) violations.push('condition_unmet');
 
-  const valid = amountUsd > 0 && m.oracleUsdPerHbar > 0 && m.poolUsdPerHbar > 0;
-  const hbarAtOracle = valid ? amountUsd / m.oracleUsdPerHbar : 0;
+  const inputsValid = Number.isFinite(amountUsd) && amountUsd > 0
+    && Number.isFinite(m.oracleUsdPerHbar) && m.oracleUsdPerHbar > 0
+    && Number.isFinite(m.poolUsdPerHbar) && m.poolUsdPerHbar > 0
+    && Number.isFinite(limits.slippageBps) && limits.slippageBps >= 0 && limits.slippageBps < 10_000;
+  const hbarAtOracleRaw = inputsValid ? amountUsd / m.oracleUsdPerHbar : 0;
   // gross up by slippage so that minOut still covers the bill
   const slip = limits.slippageBps / 10_000;
-  const hbarToSwap = valid ? (amountUsd / m.poolUsdPerHbar) / (1 - slip) : 0;
-  const tinybarsIn = valid ? ceilUnits(hbarToSwap, TINYBARS_PER_HBAR) : 0n;
-  const minUsdcOutUnits = valid ? floorUnits(amountUsd, USDC_UNITS) : 0n;
+  const hbarToSwapRaw = inputsValid ? (amountUsd / m.poolUsdPerHbar) / (1 - slip) : 0;
+  const sizingFinite = inputsValid && Number.isFinite(hbarAtOracleRaw) && Number.isFinite(hbarToSwapRaw);
+  if (inputsValid && !sizingFinite) violations.push('over_system_limit');
 
-  if (valid && m.treasuryHbar - hbarToSwap < limits.minHbarReserve) violations.push('reserve_breach');
+  const hbarAtOracle = sizingFinite ? hbarAtOracleRaw : 0;
+  const hbarToSwap = sizingFinite ? hbarToSwapRaw : 0;
+  const tinybarsIn = sizingFinite ? ceilUnits(hbarToSwap, TINYBARS_PER_HBAR) : 0n;
+  const minUsdcOutUnits = sizingFinite ? floorUnits(amountUsd, USDC_UNITS) : 0n;
+
+  if (sizingFinite && hbarToSwap * m.oracleUsdPerHbar > limits.maxUsdPerPlan && !violations.includes('over_system_limit')) {
+    violations.push('over_oracle_spend_limit');
+  }
+  if (!Number.isFinite(m.treasuryHbar) || (sizingFinite && m.treasuryHbar - hbarToSwap < limits.minHbarReserve)) {
+    violations.push('reserve_breach');
+  }
 
   return {
     amountUsd,
     hbarAtOracle,
     hbarToSwap,
-    tinybarsIn,
     minUsdcOutUnits,
     oracleAgeSec,
+    tinybarsIn,
     violations,
     ok: violations.length === 0,
   };

@@ -7,6 +7,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import type { AgentRole } from '@ballast/core';
+import { noteModel } from './llm-shared.js';
 
 export interface LlmRequest {
   role: AgentRole;
@@ -69,6 +70,7 @@ export class AnthropicLlm implements LlmClient {
       .map((b) => b.text ?? '')
       .join('');
     if (!text.trim()) throw new Error('empty response');
+    noteModel(this.id);
     return text;
   }
 }
@@ -99,11 +101,14 @@ export function toStrictJsonSchema(schema: z.ZodType): Record<string, unknown> {
 
 function extractJson(text: string): unknown {
   const t = text.trim();
-  try { return JSON.parse(t); } catch { /* fall through */ }
+  const candidates: string[] = [t];
   const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (fenced?.[1]) return JSON.parse(fenced[1]);
+  if (fenced?.[1]) candidates.push(fenced[1].trim());
   const start = t.indexOf('{'); const end = t.lastIndexOf('}');
-  if (start >= 0 && end > start) return JSON.parse(t.slice(start, end + 1));
+  if (start >= 0 && end > start) candidates.push(t.slice(start, end + 1));
+  for (const c of candidates) {
+    try { return JSON.parse(c); } catch { /* next */ }
+  }
   throw new Error('no JSON object in response');
 }
 

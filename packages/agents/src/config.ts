@@ -136,7 +136,9 @@ export function applyEnvText(text: string, target: Env): void {
     if (!m) continue;
     const key = m[1]!;
     if (!allowed.has(key)) continue;
-    const val = m[2]?.replace(/^["']|["']$/g, '');
+    const raw = m[2] ?? '';
+    const isQuoted = /^["'].*["']$/.test(raw);
+    const val = isQuoted ? raw.slice(1, -1) : raw.replace(/\s+#.*$/, '').trim();
     if (val && !target[key]) target[key] = val;
   }
 }

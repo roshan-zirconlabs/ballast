@@ -151,4 +151,5 @@ export type AuditMessage =
   | { type: 'decision'; decisionId: string; hash: string; verdict: Verdict; obligationId: string }
   | { type: 'scheduled'; decisionId: string; scheduleId: string }
   | { type: 'result'; decisionId: string; scheduleId: string; txId: string; status: 'executed' | 'failed' | 'expired' }
-  | { type: 'policy'; ens: string; status: AgentPolicy['status'] };
+  | { type: 'policy'; ens: string; status: AgentPolicy['status'] }
+  | { type: 'identity'; role: AgentRole; uaid: string; ens?: string };

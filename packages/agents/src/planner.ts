@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { calculate, daysUntil, DEFAULT_LIMITS, type Limits, type MarketSnapshot, type Obligation, type Plan, type Planner, type Verdict } from '@ballast/core';
+import {
+  ASK_OBLIGATION_FLAGS, calculate, daysUntil, DEFAULT_LIMITS, REFUSE_OBLIGATION_FLAGS,
+  type Limits, type MarketSnapshot, type Obligation, type Plan, type Planner, type Verdict,
+} from '@ballast/core';
 import { AgentOutputError, structured, type LlmClient } from './llm.js';
 
 /** Due within this many days → pay even if volatility is high (missing a bill is worse). */
@@ -8,13 +11,15 @@ export const URGENT_DAYS = 7;
 export const HORIZON_DAYS = 14;
 
 /** Reader/code flags that mean a human must look before any conversion. */
-export const ASK_FLAGS = ['unknown_payee', 'payee_changed', 'currency_mismatch', 'ambiguous', 'needs_human_review',
-  'amount_unverified', 'due_date_unverified', 'evidence_unverified', 'no_due_date', 'no_evidence'];
+export const ASK_FLAGS: readonly string[] = ASK_OBLIGATION_FLAGS;
 /** Flags/statuses that make an obligation non-payable. */
-export const REFUSE_FLAGS = ['prompt_injection', 'cancelled'];
+export const REFUSE_FLAGS: readonly string[] = REFUSE_OBLIGATION_FLAGS;
 
 function addDays(day: string, n: number): string {
-  const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n);
+  const ms = Date.parse(`${day}T00:00:00Z`);
+  if (!Number.isFinite(ms)) return day;
+  const d = new Date(ms);
+  d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
 
@@ -30,10 +35,17 @@ export interface PlannerFacts {
   recheckByIfWaiting: string;
 }
 
-export function plannerFacts(o: Obligation, m: MarketSnapshot, today: string, limits: Limits = DEFAULT_LIMITS): PlannerFacts {
-  const calc = calculate(o, m, new Date(m.asOf), limits, null);
+export function plannerFacts(
+  o: Obligation,
+  m: MarketSnapshot,
+  today: string,
+  limits: Limits = DEFAULT_LIMITS,
+  now: Date = new Date(m.asOf),
+): PlannerFacts {
+  const calc = calculate(o, m, now, limits, null);
   const violations = calc.violations.filter((v) => !v.startsWith('agent_policy'));
-  const days = o.dueDate ? daysUntil(today, o.dueDate) : null;
+  const rawDays = o.dueDate ? daysUntil(today, o.dueDate) : Number.NaN;
+  const days = Number.isFinite(rawDays) ? rawDays : null;
   const treasuryUsd = m.treasuryHbar * m.oracleUsdPerHbar;
   const recheck = days === null ? addDays(today, 1)
     : days > URGENT_DAYS ? addDays(o.dueDate, -URGENT_DAYS) : addDays(today, 1);
@@ -95,6 +107,12 @@ export function guardPlan(o: Obligation, raw: z.infer<typeof PlannerOutputZ>, fa
   if (!facts.allConditionsMet) floor.push({ v: 'ask', why: 'a condition is not confirmed met' });
   const askFlags = o.flags.filter((f) => ASK_FLAGS.includes(f));
   if (askFlags.length) floor.push({ v: 'ask', why: `flags: ${askFlags.join(', ')}` });
+  if (!facts.reserveOk) floor.push({ v: 'wait', why: 'reserve check failed' });
+  if (!facts.oracleFresh) floor.push({ v: 'wait', why: 'oracle is stale' });
+  if (!facts.dueWithinHorizon) floor.push({ v: 'wait', why: 'due date is beyond horizon' });
+  else if (!facts.dueWithinUrgentWindow && facts.volAboveThreshold) {
+    floor.push({ v: 'wait', why: `24h volatility ${facts.vol24hPct}% > ${facts.volThresholdPct}% outside urgent window` });
+  }
   for (const f of floor) {
     const next = moreCautious(verdict, f.v);
     if (next !== verdict) { reasons.push(`[code guard] ${verdict} → ${next}: ${f.why}`); verdict = next; }
@@ -116,12 +134,13 @@ export class LlmPlanner implements Planner {
       });
       return guardPlan(o, raw, facts);
     } catch (e) {
-      // Fail safe: never convert on planner failure.
+      // Fail safe: never convert on planner failure, and respect refuse-level flags/statuses.
       const why = e instanceof AgentOutputError ? e.message : `planner error: ${e instanceof Error ? e.message : String(e)}`;
+      const mustRefuse = o.status !== 'open' || o.flags.some((f) => REFUSE_FLAGS.includes(f));
       return {
-        obligationId: o.id, verdict: o.status === 'open' ? 'ask' : 'refuse', agent: 'planner',
+        obligationId: o.id, verdict: mustRefuse ? 'refuse' : 'ask', agent: 'planner',
         reasons: [`[fail-safe] ${why}`],
-        ...(o.status === 'open' ? { askQuestion: `The planner could not produce a valid plan for ${o.payee}. Review manually?` } : {}),
+        ...(!mustRefuse ? { askQuestion: `The planner could not produce a valid plan for ${o.payee}. Review manually?` } : {}),
       };
     }
   }

@@ -32,7 +32,16 @@ export function isFallbackError(e: unknown): boolean {
     return false;
   }
   if (e instanceof TypeError) return true;
-  if (e instanceof Error && (e.name === 'AbortError' || e.name === 'TimeoutError')) return true;
+  if (e instanceof Error) {
+    if (e.name === 'AbortError' || e.name === 'TimeoutError') return true;
+    const status = (e as { status?: unknown }).status;
+    if (typeof status === 'number' && (status === 429 || status === 401 || status === 402 || status === 403 || status >= 500)) {
+      return true;
+    }
+    if (/^(?:output truncated at max_tokens|blocked:|finish |empty response$|no JSON object in response$)/.test(e.message)) {
+      return true;
+    }
+  }
   return false;
 }
 

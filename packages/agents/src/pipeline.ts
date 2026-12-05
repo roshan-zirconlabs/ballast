@@ -1,5 +1,6 @@
 import { decide, type AgentPolicy, type Challenger, type Decision, type Limits, type MarketSnapshot, type Obligation, type Planner, type Reader, type SourceDoc } from '@ballast/core';
 import { AnthropicLlm, type LlmClient } from './llm.js';
+import { answerStore, type AnswerBox } from './llm-shared.js';
 import { LlmReader } from './reader.js';
 import { LlmPlanner } from './planner.js';
 import { LlmChallenger } from './challenger.js';
@@ -28,26 +29,38 @@ export interface PipelineResult {
   provenance?: Record<string, Provenance>;
 }
 
+async function withAnswer<T>(fallback: string | undefined, fn: () => Promise<T>): Promise<{ value: T; model: string | undefined }> {
+  const box: AnswerBox = {};
+  const value = await answerStore.run(box, fn);
+  return { value, model: box.model ?? fallback };
+}
+
 /** reader → planner → challenger → core decide (code has the last word). */
 export async function runPipeline(args: {
   agents: Agents; docs: SourceDoc[]; today: string; market: MarketSnapshot;
   policy: AgentPolicy | null; now: Date; limits?: Limits;
 }): Promise<PipelineResult> {
+  const llms = args.agents.llms;
   let obligations: Obligation[];
+  let readerId: string | undefined;
   try {
-    obligations = await args.agents.reader.read(args.docs, args.today);
+    const res = await withAnswer(llms?.reader.id, () => args.agents.reader.read(args.docs, args.today));
+    obligations = res.value;
+    readerId = res.model ?? llms?.reader.id;
   } catch (e) {
     return { obligations: [], decisions: [], readerError: e instanceof Error ? e.message : String(e) };
   }
-  const llms = args.agents.llms;
-  const readerId = llms?.reader.id;
   const decisions: Decision[] = [];
   const provenance: Record<string, Provenance> = {};
   for (const o of obligations) {
-    const plan = await args.agents.planner.plan(o, args.market, args.today);
-    const plannerId = llms?.planner.id;
-    const challenge = await args.agents.challenger.challenge(o, plan, args.market, args.docs);
-    if (llms && readerId && plannerId) provenance[o.id] = { reader: readerId, planner: plannerId, challenger: llms.challenger.id };
+    const planRes = await withAnswer(llms?.planner.id, () => args.agents.planner.plan(o, args.market, args.today));
+    const plan = planRes.value;
+    const plannerId = planRes.model ?? llms?.planner.id;
+    const chalRes = await withAnswer(llms?.challenger.id, () => args.agents.challenger.challenge(o, plan, args.market, args.docs));
+    const challenge = chalRes.value;
+    const wasSkipped = plan.verdict !== 'convert' && challenge.objections[0]?.startsWith('not challenged:');
+    const challengerId = wasSkipped ? 'skipped' : (chalRes.model ?? llms?.challenger.id ?? 'unknown');
+    if (llms && readerId && plannerId) provenance[o.id] = { reader: readerId, planner: plannerId, challenger: challengerId };
     decisions.push(decide({ obligation: o, plan, challenge, market: args.market, policy: args.policy, now: args.now, limits: args.limits }));
   }
   return llms ? { obligations, decisions, provenance } : { obligations, decisions };

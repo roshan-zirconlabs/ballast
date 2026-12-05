@@ -135,6 +135,7 @@ export function finalizeObligations(out: ReaderOutput, docs: SourceDoc[], today 
       else flags.add('amount_unverified');
     }
     net = round2(net);
+    if (net < 0 && amountOk) flags.add('needs_human_review');
     if (net <= 0 && amountOk) status = status === 'open' ? 'paid' : status;
 
     // 3. Currency: we only settle USDC.
@@ -165,16 +166,29 @@ export function finalizeObligations(out: ReaderOutput, docs: SourceDoc[], today 
     const dedup = evidence.filter((e, i) => evidence.findIndex((x) => x.sourceId === e.sourceId && x.quote === e.quote) === i);
     if (dedup.length === 0) { flags.add('no_evidence'); if (status === 'open') status = 'suspicious'; }
 
-    // 6. Injection: any obligation backed by an injected document is flagged (code backstop).
-    const cited = new Set([r.amount.sourceId, ...r.evidence.map((e) => e.sourceId), ...r.adjustments.map((a) => a.sourceId)]);
+    // 6. Injection: any obligation backed by an injected document (including dueDate & condition evidence) is flagged (code backstop).
+    const cited = new Set([
+      r.amount.sourceId,
+      ...(r.dueDate.sourceId ? [r.dueDate.sourceId] : []),
+      ...r.evidence.map((e) => e.sourceId),
+      ...r.adjustments.map((a) => a.sourceId),
+      ...r.conditions.flatMap((c) => c.evidence.map((e) => e.sourceId)),
+    ]);
     if ([...cited].some((s) => injected.has(s))) flags.add('prompt_injection');
 
     const o: Obligation = {
       id, payee: r.payee, amountUsd: Math.max(0, net), currency: 'USDC', dueDate,
       conditions, status, flags: [...flags], evidence: dedup,
     };
-    if (r.duplicateOfKey && ids.has(r.duplicateOfKey)) o.duplicateOf = ids.get(r.duplicateOfKey);
-    if (r.supersedesKey && ids.has(r.supersedesKey)) o.supersedes = ids.get(r.supersedesKey);
+    if (r.duplicateOfKey && ids.has(r.duplicateOfKey)) {
+      const targetId = ids.get(r.duplicateOfKey);
+      if (targetId && targetId !== id) o.duplicateOf = targetId;
+      else flags.add('needs_human_review');
+    }
+    if (r.supersedesKey && ids.has(r.supersedesKey)) {
+      const targetId = ids.get(r.supersedesKey);
+      if (targetId && targetId !== id) o.supersedes = targetId;
+    }
     if (status === 'duplicate' && !o.duplicateOf) flags.add('needs_human_review');
     o.flags = [...flags];
     return o;

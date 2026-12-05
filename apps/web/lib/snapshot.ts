@@ -144,7 +144,8 @@ function auditView(s: Store): AuditView[] {
     const text = m.type === 'decision' ? `Decision ${m.verdict} · ${m.obligationId} · ${m.hash.slice(0, 12)}…`
       : m.type === 'scheduled' ? `Swap scheduled · ${m.scheduleId}`
         : m.type === 'result' ? `Result ${m.status} · ${m.scheduleId}`
-          : `Policy ${m.status} · ${m.ens}`;
+          : m.type === 'policy' ? `Policy ${m.status} · ${m.ens}`
+            : `Identity ${m.role} · ${m.uaid.slice(0, 24)}…`;
     return { seq: receipt.sequence, kind: m.type, text, at: receipt.consensusAt, link: hcsLink(s, receipt)! };
   });
 }
