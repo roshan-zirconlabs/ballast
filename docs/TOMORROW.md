@@ -19,19 +19,13 @@ Expiry: `ballast.eth` 1 year; the agent subnames expire **2027-01-04** (30 days,
 after judging. Use the Sepolia app, not app.ens.domains (mainnet): our names are not on mainnet, and
 `ballast.eth` there is a different, unrelated name.
 
-## 1. Put the code on GitHub (you, 5 min) — REQUIRED
+## 1. Put the code on GitHub — DONE
 
-There is no git remote yet, and ETHGlobal needs a public repo. History was checked: no keys in it
-(`.env.local`, `.vercel`, `briefs/`, `packages/ens/.env.agents` are git-ignored; `.dai-keys` has names only).
+Pushed to `https://github.com/roshan-zirconlabs/ballast` (`git remote -v` configured; `.env.local`, `.vercel`, `briefs/`, `packages/ens/.env.agents` are git-ignored; `.dai-keys` has names only).
 
-1. Create an empty public repo on github.com (no README, no license).
-2. Then:
-   ```bash
-   git remote add origin https://github.com/<you>/ballast.git
-   ```
-   ```bash
-   git push -u origin main
-   ```
+## 1b. Partner-prize slides — READY
+
+Open `docs/slides.html` in Chrome (`16:9` interactive deck covering Hedera *Smartest DeFi Agent*, ENS *ENSv2 AI Integration*, and ParticleCS *Bloxchain* Allowed-vs-Rejected proofs) and click **Save PDF** (`Cmd+P`) if attaching a slide deck PDF to ETHGlobal. Markdown version: `docs/SLIDES.md`.
 
 ## 2. Before recording (5 min)
 

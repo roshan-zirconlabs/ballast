@@ -17,12 +17,13 @@ The core decision rule from `packages/core/src/decide.ts` (`finalVerdict`):
 
 ```ts
 export function finalVerdict(plan: Plan, challenge: Challenge, calcOk: boolean, violations: string[]): Verdict {
-  const hard = ['prompt_injection', 'agent_policy_revoked', 'agent_policy_missing', 'over_agent_policy_limit',
-    'over_system_limit', 'obligation_duplicate', 'obligation_superseded', 'obligation_suspicious', 'oracle_price_invalid'];
-  if (violations.some((v) => hard.includes(v))) return 'refuse';
+  if (violations.some((v) => HARD_VIOLATIONS.has(v))) return 'refuse';
+  if (violations.some((v) => ASK_VIOLATIONS.has(v))) {
+    return plan.verdict === 'refuse' ? 'refuse' : 'ask';
+  }
   if (plan.verdict !== 'convert') return plan.verdict;
-  if (challenge.veto) return violations.includes('condition_unmet') ? 'ask' : 'wait';
-  if (!calcOk) return violations.includes('condition_unmet') ? 'ask' : 'wait';
+  if (challenge.veto) return 'wait';
+  if (!calcOk) return 'wait';
   return 'convert';
 }
 ```
@@ -153,9 +154,11 @@ LLM output varies between runs. Every miss and the models that answered:
 
 ## Sponsor Integrations
 
-- **Hedera:** Hedera Consensus Service (HCS) audit trail hashing, scheduled transactions wrapping SaucerSwap V1 router calls, Chainlink HBAR/USD price feed, and SaucerSwap testnet liquidity pools.
-- **ENS:** `ballast.eth` on Sepolia (ENSv2); each agent is a subname with its own Permissioned Resolver, ENSIP-26/28 records, and a `ballast.status` the executor obeys.
-- **Bloxchain:** Governed account on Sepolia owns the planner's ENS policy: fire is instant, rehire is held for the human owner, everything else is rejected on-chain (below).
+- **Hedera:** Hedera Consensus Service (HCS) audit trail hashing with Mirror Node history rehydration & in-browser WebCrypto SHA-256 verification, scheduled transactions wrapping SaucerSwap V1 router calls (`ScheduleCreate`/`ScheduleSign`/`ScheduleDelete` cancellation when planner is revoked), Chainlink HBAR/USD price feed, SaucerSwap testnet liquidity pools, HCS-14 agent UAIDs, and `GET /.well-known/ucp` capability discovery.
+- **ENS:** `ballast.eth` on Sepolia (ENSv2); each agent is a subname with its own Permissioned Resolver, ENSIP-26 (`endpoints`) / ENSIP-28 (`ownedAccounts`) verification, fresh signature checks, and a `ballast.status` policy the executor obeys live.
+- **Bloxchain:** Governed account on Sepolia owns the planner's ENS policy through `BallastPolicyGate`: fire is instant, rehire is held for the human owner (`24h` timelock), everything else is rejected on-chain (below) and surfaced alongside allowed transitions in the web UI.
+
+**Partner-prize pitch deck:** [docs/slides.html](docs/slides.html) ([Markdown version](docs/SLIDES.md)).
 
 ### Live on Sepolia (2026-12-05)
 

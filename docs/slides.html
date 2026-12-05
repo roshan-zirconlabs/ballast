@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ballast — Partner Prize Deck (Hedera · ENSv2 · Bloxchain)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Manrope:wght@500;700;800&family=Silkscreen&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f4f4f2;
+    --ink: #0d0d0d;
+    --mute: #525252;
+    --cob: #2b4bff;
+    --tom: #ff5a36;
+    --lem: #ffd23f;
+    --mint: #3ddc97;
+    --line: #0d0d0d;
+    --stage-bg: #171717;
+  }
+
+  * { box-sizing: border-box; min-width: 0; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--stage-bg);
+    color: var(--ink);
+    font: 15px/1.45 'Manrope', system-ui, -apple-system, sans-serif;
+    height: 100%;
+  }
+
+  .hud {
+    position: fixed;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #fff;
+    border: 2.5px solid var(--line);
+    border-radius: 999px;
+    padding: 6px 14px;
+    box-shadow: 4px 4px 0 var(--line);
+  }
+
+  .hud button, .hud a {
+    font: 700 12px 'Manrope', sans-serif;
+    color: var(--ink);
+    background: var(--surface);
+    border: 2px solid var(--line);
+    border-radius: 999px;
+    padding: 5px 12px;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .hud button:hover { background: var(--lem); }
+  .hud button.primary { background: var(--cob); color: #fff; }
+  .hud .counter {
+    font: 700 13px 'Silkscreen', monospace;
+    padding: 0 6px;
+    white-space: nowrap;
+  }
+
+  .dots {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+  }
+
+  .dot-btn {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    padding: 0 !important;
+    border: 2px solid var(--line) !important;
+    background: #fff !important;
+  }
+  .dot-btn.active { background: var(--cob) !important; width: 22px; border-radius: 999px; }
+
+  .deck {
+    width: 100%;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 66px 24px 28px;
+  }
+
+  .slide {
+    display: none;
+    width: min(1220px, 100%);
+    aspect-ratio: 16 / 9;
+    background: var(--bg);
+    border: 3px solid var(--line);
+    border-radius: 22px;
+    box-shadow: 10px 10px 0 var(--line);
+    padding: 34px 42px 28px;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .slide.active { display: flex; }
+
+  .slide-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    border-bottom: 2.5px solid var(--line);
+    padding-bottom: 12px;
+    margin-bottom: 18px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font: 800 14px 'Unbounded', sans-serif;
+  }
+
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 2px solid var(--line);
+    border-radius: 999px;
+    padding: 4px 12px;
+    font: 700 12px 'Silkscreen', monospace;
+    background: var(--surface);
+    white-space: nowrap;
+  }
+
+  .kicker.cob { background: var(--cob); color: #fff; }
+  .kicker.mint { background: var(--mint); color: var(--ink); }
+  .kicker.lem { background: var(--lem); color: var(--ink); }
+  .kicker.tom { background: var(--tom); color: #fff; }
+
+  h1, h2, h3 {
+    font-family: 'Unbounded', system-ui, sans-serif;
+    letter-spacing: -0.025em;
+    line-height: 1.08;
+    margin: 0;
+  }
+
+  h1 { font-size: clamp(28px, 3.2vw, 44px); }
+  h2 { font-size: clamp(20px, 2.2vw, 29px); }
+  h3 { font-size: 15px; margin-bottom: 6px; }
+  p { margin: 0; }
+
+  .lead {
+    font-size: 17px;
+    color: var(--mute);
+    max-width: 78ch;
+  }
+
+  .body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 16px;
+  }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+
+  .card {
+    background: #fff;
+    border: 2.5px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 4px 4px 0 var(--line);
+    padding: 15px 17px;
+  }
+
+  .card.soft { background: var(--surface); }
+  .card.mint { background: #e8fbf2; }
+  .card.cob { background: #eef1ff; }
+  .card.lem { background: #fff9db; }
+  .card.tom { background: #ffefe9; }
+
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    background: rgba(13, 13, 13, 0.06);
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+
+  .tid { font: 700 12px 'Silkscreen', monospace; color: var(--mute); }
+
+  ul.clean {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 6px;
+    font-size: 13.5px;
+  }
+
+  .pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 2px solid var(--line);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font: 700 12px 'Manrope', sans-serif;
+    background: #fff;
+    text-decoration: none;
+    color: var(--ink);
+  }
+  a.badge:hover { background: var(--lem); }
+
+  .pipe {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    align-items: stretch;
+  }
+
+  .pipe-step {
+    border: 2.5px solid var(--line);
+    border-radius: 14px;
+    padding: 12px;
+    background: #fff;
+    box-shadow: 3px 3px 0 var(--line);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .pipe-step .num {
+    font: 700 11px 'Silkscreen', monospace;
+    padding: 2px 7px;
+    border: 1.5px solid var(--line);
+    border-radius: 999px;
+    width: fit-content;
+    background: var(--lem);
+  }
+
+  .big-stat {
+    font: 800 clamp(22px, 2.3vw, 32px) 'Unbounded', sans-serif;
+    line-height: 1.05;
+  }
+
+  table.tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  table.tbl th, table.tbl td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1.5px solid #d4d4d0;
+    vertical-align: top;
+  }
+  table.tbl th {
+    font: 800 12px 'Unbounded', sans-serif;
+    border-bottom: 2.5px solid var(--line);
+  }
+  table.tbl tr:last-child td { border-bottom: none; }
+
+  a.tx {
+    color: var(--cob);
+    font-weight: 700;
+    text-decoration: underline;
+    word-break: break-all;
+  }
+
+  .slide-foot {
+    border-top: 2px solid #e2e2de;
+    padding-top: 10px;
+    margin-top: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--mute);
+  }
+
+  @media (max-width: 960px) {
+    .slide { aspect-ratio: auto; min-height: 540px; padding: 22px; }
+    .grid-2, .grid-3, .grid-4, .pipe { grid-template-columns: 1fr; }
+  }
+
+  @media print {
+    @page { size: 1280px 720px; margin: 0; }
+    html, body { background: #fff; }
+    .hud { display: none !important; }
+    .deck { display: block; padding: 0; }
+    .slide {
+      display: flex !important;
+      width: 1280px;
+      height: 720px;
+      aspect-ratio: auto;
+      border-radius: 0;
+      box-shadow: none;
+      border: none;
+      page-break-after: always;
+      break-after: page;
+    }
+    .slide:last-child { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hud" role="navigation" aria-label="Slide controls">
+  <button type="button" id="prevBtn" title="Previous slide (Left Arrow)">← Prev</button>
+  <span class="counter" id="counter">1 / 9</span>
+  <div class="dots" id="dots"></div>
+  <button type="button" id="nextBtn" title="Next slide (Right Arrow)">Next →</button>
+  <button type="button" id="printBtn" class="primary" title="Export 16:9 PDF">Save PDF</button>
+</div>
+
+<main class="deck" id="deck">
+
+  <!-- SLIDE 1: TITLE -->
+  <section class="slide active" data-title="Overview">
+    <div class="slide-head">
+      <div class="brand">
+        <span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:var(--cob);border:2px solid var(--line)"></span>
+        BALLAST
+      </div>
+      <span class="kicker lem">ETHGLOBAL AGENTIC MARKETS · PARTNER PRIZE DECK</span>
+    </div>
+    <div class="body" style="gap:22px">
+      <div style="display:grid;gap:12px">
+        <h1>Read messy bills.<br>Debate &amp; verify.<br><span style="color:var(--cob)">Never move money alone.</span></h1>
+        <p class="lead">
+          An AI treasury desk for teams earning <b>HBAR</b> and paying <b>USD</b> invoices — where LLMs extract &amp; challenge plans, deterministic code holds the final word, and <b>Hedera + ENSv2 + Bloxchain</b> enforce every signature, policy, and kill-switch on-chain.
+        </p>
+      </div>
+      <div class="grid-3">
+        <div class="card mint">
+          <div class="tid">TRACK 01 · HEDERA</div>
+          <h3>Smartest DeFi Agent</h3>
+          <p style="font-size:13.5px">HCS SHA-256 audit log before execution, Scheduled SaucerSwap swaps (<span class="mono">ScheduleCreate</span>/<span class="mono">Sign</span>/<span class="mono">Delete</span>), Chainlink oracle + pool quote, HCS-14 UAIDs &amp; <span class="mono">/.well-known/ucp</span>.</p>
+        </div>
+        <div class="card cob">
+          <div class="tid">TRACK 02 · ENS</div>
+          <h3>Best ENSv2 AI Integration</h3>
+          <p style="font-size:13.5px">Live Sepolia <span class="mono">ballast.eth</span> subtree, per-agent <span class="mono">PermissionedResolver</span>, ENSIP-26/28 + Hedera consent, and live execution policy kill-switch.</p>
+        </div>
+        <div class="card lem">
+          <div class="tid">TRACK 03 · PARTICLECS</div>
+          <h3>Bloxchain Governance</h3>
+          <p style="font-size:13.5px">Governed <span class="mono">BasicAccount</span> + <span class="mono">BallastPolicyGate</span>: instant agent fire vs. 24h timelocked human-approved restore, plus 3 proven on-chain rejections.</p>
+        </div>
+      </div>
+    </div>
+    <div class="slide-foot">
+      <span>Repo: <b>github.com/roshan-zirconlabs/ballast</b> · Live Demo (mock): <b>ballast-treasury.vercel.app</b></span>
+      <span>Slide 1 / 9</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: ARCHITECTURE & SAFETY -->
+  <section class="slide" data-title="Architecture">
+    <div class="slide-head">
+      <div class="brand">MULTI-AGENT ARCHITECTURE</div>
+      <span class="kicker cob">LLMs PROPOSE · CODE ENFORCES LAST WORD</span>
+    </div>
+    <div class="body">
+      <div class="pipe">
+        <div class="pipe-step">
+          <span class="num">01 READER · GEMINI</span>
+          <div>
+            <h3>Extract &amp; Quote</h3>
+            <p style="font-size:12.5px">Ingests untrusted invoices &amp; chats inside XML-safe delimiters; must quote verbatim evidence &amp; dates; flags injections or foreign currencies.</p>
+          </div>
+          <span class="tid">0 arith · ENSIP read-only</span>
+        </div>
+        <div class="pipe-step">
+          <span class="num">02 PLANNER · GEMINI</span>
+          <div>
+            <h3>Propose Verdict</h3>
+            <p style="font-size:12.5px">Weighs invoice due date vs. 24h Chainlink volatility and recommends <span class="mono">convert</span>, <span class="mono">wait</span>, <span class="mono">ask</span>, or <span class="mono">refuse</span>.</p>
+          </div>
+          <span class="tid">No spend key access</span>
+        </div>
+        <div class="pipe-step">
+          <span class="num">03 CHALLENGER · GROK</span>
+          <div>
+            <h3>Adversarial Veto</h3>
+            <p style="font-size:12.5px">Independent cross-provider review against raw source docs. Any raised objection vetoes <span class="mono">convert</span> into <span class="mono">wait</span> or <span class="mono">ask</span>.</p>
+          </div>
+          <span class="tid">Grok 4.7 · Veto power</span>
+        </div>
+        <div class="pipe-step" style="background:#eef1ff">
+          <span class="num" style="background:var(--cob);color:#fff">04 CODE GUARD</span>
+          <div>
+            <h3>Deterministic Rules</h3>
+            <p style="font-size:12.5px">Computes sizing, reserves, slippage, oracle staleness &amp; divergence caps; enforces <span class="mono">HARD_VIOLATIONS</span> &amp; fresh Sepolia ENSv2 policy.</p>
+          </div>
+          <span class="tid">Final Authority</span>
+        </div>
+        <div class="pipe-step" style="background:#e8fbf2">
+          <span class="num" style="background:var(--mint)">05 SETTLEMENT</span>
+          <div>
+            <h3>HCS → Schedule</h3>
+            <p style="font-size:12.5px">Hashes canonical decision JSON (SHA-256) to HCS before scheduling swap; waits on treasury human co-sign (<span class="mono">ScheduleSign</span>).</p>
+          </div>
+          <span class="tid">Human-in-the-loop</span>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card tom">
+          <div class="tid">SIMPLE RULE BASELINE</div>
+          <div class="big-stat">5 / 16</div>
+          <p style="font-size:13px"><b>11 unsafe misses</b> — blindly swapped on prompt injections, duplicates, EUR invoices &amp; unmet conditions.</p>
+        </div>
+        <div class="card mint">
+          <div class="tid">BALLAST (GEMINI + GROK 4.7)</div>
+          <div class="big-stat">13 / 16</div>
+          <p style="font-size:13px"><b>0 unsafe misses</b> — every miss erred cautiously (<span class="mono">wait</span> / <span class="mono">ask</span>), never moving funds wrongly.</p>
+        </div>
+        <div class="card soft">
+          <div class="tid">BALLAST (GEMINI FALLBACK)</div>
+          <div class="big-stat">15 / 16</div>
+          <p style="font-size:13px"><b>0 unsafe misses</b> — per-role fallback chain + quota cooldowns keep safety invariants intact.</p>
+        </div>
+      </div>
+    </div>
+    <div class="slide-foot">
+      <span>Code invariant: <span class="mono">finalVerdict()</span> routes hard violations to <span class="mono">refuse</span> and vetoes/unmet checks to <span class="mono">wait</span>/<span class="mono">ask</span>.</span>
+      <span>Slide 2 / 9</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: HEDERA ARCHITECTURE -->
+  <section class="slide" data-title="Hedera Integration">
+    <div class="slide-head">
+      <div class="brand">PARTNER PRIZE · HEDERA ("SMARTEST DEFI AGENT")</div>
+      <span class="kicker mint">HCS + SCHEDULE SERVICE + SAUCERSWAP + CHAINLINK + HCS-14</span>
+    </div>
+    <div class="body">
+      <div class="grid-2">
+        <div class="card">
+          <h3>1. HCS Audit First + Mirror Node Rehydration</h3>
+          <ul class="clean">
+            <li>Canonical JSON of every obligation decision is SHA-256 hashed &amp; anchored to HCS topic <span class="mono">0.0.11727647</span> <b>before</b> touching DeFi contracts.</li>
+            <li>On boot, <span class="mono">HederaAuditLog.readHistory()</span> rehydrates past records &amp; settlement outcomes from Mirror Node so state survives server restarts.</li>
+            <li>The web card includes a live <b>WebCrypto SHA-256 verifier</b> checking browser-computed hash against the HCS payload hash.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>2. Scheduled Swaps &amp; Revocation Cancellation</h3>
+          <ul class="clean">
+            <li><span class="mono">ScheduleCreateTransaction</span> wraps SaucerSwap V1 <span class="mono">swapExactETHForTokens</span> (<span class="mono">WHBAR 0.0.15058 → USDC 0.0.5449</span>) with treasury as payer.</li>
+            <li>Agent key cannot spend treasury HBAR; execution stays <span class="mono">awaiting_signature</span> until human <span class="mono">ScheduleSign</span> (HashPack WalletConnect or demo signer).</li>
+            <li><b>Safety detail:</b> Firing the planner via ENS triggers <span class="mono">ScheduleDelete</span> (<span class="mono">cancel()</span>) to kill open swaps automatically.</li>
+          </ul>
+        </div>
+        <div class="card soft">
+          <h3>3. Chainlink Oracle + SaucerSwap Quote Discipline</h3>
+          <ul class="clean">
+            <li>Reads Chainlink HBAR/USD (<span class="mono">0x59bC…92B4a</span>) + 24h round volatility via Hedera JSON-RPC to decide <i>when</i> to convert.</li>
+            <li>Sizes swap amounts &amp; <span class="mono">minUsdcOut</span> from live SaucerSwap V1 router (<span class="mono">0.0.19264</span>) <span class="mono">getAmountsOut</span> — and surfaces pool vs. oracle skew transparently in UI.</li>
+            <li><b>EVM alias fix:</b> Resolves treasury's ECDSA EVM alias via Mirror Node (refusing unsafe long-zero fallback that causes <span class="mono">"Safe token transfer failed!"</span>).</li>
+          </ul>
+        </div>
+        <div class="card cob">
+          <h3>4. HCS-14 Agent Identities + UCP Discovery</h3>
+          <ul class="clean">
+            <li>All 3 agent identities (Reader, Challenger, Planner) have deterministic SHA-384 <b>HCS-14 UAIDs</b> published on topic <span class="mono">0.0.11727647</span> (seq <span class="mono">31–33</span>) &amp; parsed/verified on read.</li>
+            <li>Exposes machine-readable capability manifest at <span class="mono">GET /.well-known/ucp</span> listing Hedera topic, agent UAIDs, ENS names, and Bloxchain gate addresses.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="slide-foot">
+      <span>Hedera modules: <span class="mono">packages/hedera/src/{auditLog,mirror,swapScheduler,priceFeed,identity}.ts</span> · <span class="mono">apps/web/app/.well-known/ucp/route.ts</span></span>
+      <span>Slide 3 / 9</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: HEDERA LIVE TESTNET PROOFS -->
+  <section class="slide" data-title="Hedera Proofs">
+    <div class="slide-head">
+      <div class="brand">HEDERA TESTNET PROOFS (VERIFIED ON HASHSCAN)</div>
+      <span class="kicker mint">END-TO-END SCHEDULED SWAP &amp; AUDIT TRAIL</span>
+    </div>
+    <div class="body">
+      <div class="grid-3">
+        <div class="card mint">
+          <div class="tid">TREASURY &amp; AUDIT TOPIC</div>
+          <h3>On-Chain Anchors</h3>
+          <p style="font-size:13px;margin-top:6px">
+            Treasury: <a class="tx" href="https://hashscan.io/testnet/account/0.0.11710624">0.0.11710624</a><br>
+            Operator: <a class="tx" href="https://hashscan.io/testnet/account/0.0.11727646">0.0.11727646</a><br>
+            HCS Topic: <a class="tx" href="https://hashscan.io/testnet/topic/0.0.11727647">0.0.11727647</a>
+          </p>
+        </div>
+        <div class="card">
+          <div class="tid">FULL APP RUN · SKYLINE ($310)</div>
+          <h3>312.830095 USDC</h3>
+          <p style="font-size:13px;margin-top:6px">
+            125.25 HBAR (+0.70 fee) swapped after human co-sign.<br>
+            Schedule: <a class="tx" href="https://hashscan.io/testnet/schedule/0.0.11730623">0.0.11730623</a><br>
+            Swap Tx: <a class="tx" href="https://hashscan.io/testnet/transaction/0.0.11727646-1796398240-990307990">0.0.11727646…990307990</a>
+          </p>
+        </div>
+        <div class="card soft">
+          <div class="tid">INITIAL SMOKE SWAP · 1 HBAR</div>
+          <h3>2.500310 USDC</h3>
+          <p style="font-size:13px;margin-top:6px">
+            Sat at <span class="mono">awaiting_signature</span> until treasury co-signed.<br>
+            Schedule: <a class="tx" href="https://hashscan.io/testnet/schedule/0.0.11727702">0.0.11727702</a><br>
+            Swap Tx: <a class="tx" href="https://hashscan.io/testnet/transaction/0.0.11727646-1796383327-955342429">0.0.11727646…955342429</a>
+          </p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>HCS Sequence Timeline on Topic <span class="mono">0.0.11727647</span></h3>
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Seq</th>
+              <th>Event Type</th>
+              <th>What Happened On-Chain</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="mono">seq 25</span></td>
+              <td><b>Decision Anchored</b></td>
+              <td>Gemini read + plan + Grok challenge for Skyline Hosting hashed (SHA-256) prior to scheduling swap <span class="mono">0.0.11730623</span>.</td>
+            </tr>
+            <tr>
+              <td><span class="mono">seq 30</span></td>
+              <td><b>Swap Result Logged</b></td>
+              <td>Mirror Node ERC-20 <span class="mono">Transfer</span> log confirmed <b>312.830095 USDC</b> delivered to treasury; settlement receipt written back to HCS.</td>
+            </tr>
+            <tr>
+              <td><span class="mono">seq 31–33</span></td>
+              <td><b>HCS-14 Agent IDs</b></td>
+              <td>Registered Reader, Challenger, and Planner UAIDs on the audit topic alongside runtime capability metadata.</td>
+            </tr>
+            <tr>
+              <td><span class="mono">seq 41</span></td>
+              <td><b>ENS Revocation Enforced</b></td>
+              <td>Planner said <span class="mono">convert</span> and Challenger agreed, but executor read <span class="mono">planner.ballast.eth = revoked</span> from Sepolia and logged a hard refusal.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="slide-foot">
+      <span>ERC-20 Transfers parsed directly from Hedera Mirror Node logs — zero trusted off-chain balance guesses.</span>
+      <span>Slide 4 / 9</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: ENSv2 INTEGRATION -->
+  <section class="slide" data-title="ENSv2 Integration">
+    <div class="slide-head">
+      <div class="brand">PARTNER PRIZE · ENS ("BEST INTEGRATION WITH ENSv2")</div>
+      <span class="kicker cob">SEPOLIA ENSv2 · SUBTREE · PERMISSIONED RESOLVER · ENSIP-26 / 28</span>
+    </div>
+    <div class="body">
+      <div class="grid-2">
+        <div class="card cob">
+          <h3>Live ENSv2 Fleet Registry on Sepolia</h3>
+          <ul class="clean">
+            <li><b>Commit-Reveal Parent Registration:</b> Registered <a class="tx" href="https://sepolia.app.ens.domains/ballast.eth">ballast.eth</a> programmatically via <span class="mono">IETHRegistrar</span> (<a class="tx" href="https://sepolia.etherscan.io/tx/0xb11f540fd93a7c5cb44b17fa9c1eb3ff710e2e76c3ef6fcbfea3be35e241d051">register tx</a>, paid in Sepolia MockUSDC).</li>
+            <li><b>Subtree Subnames (<span class="mono">UserRegistry</span>):</b> Minted role-scoped subnames expiring <span class="mono">2027-01-04</span>:
+              <br><a class="tx" href="https://sepolia.app.ens.domains/reader.ballast.eth">reader.ballast.eth</a> ·
+              <a class="tx" href="https://sepolia.app.ens.domains/challenger.ballast.eth">challenger.ballast.eth</a> ·
+              <a class="tx" href="https://sepolia.app.ens.domains/planner.ballast.eth">planner.ballast.eth</a>
+            </li>
+            <li><b>Note:</b> Sepolia ENSv2 names end in <span class="mono">.eth</span> on <span class="mono">sepolia.app.ens.domains</span>.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Enhanced Access Control + ENSIP-26 &amp; ENSIP-28</h3>
+          <ul class="clean">
+            <li><b>Isolated Per-Agent Resolvers:</b> <span class="mono">FleetManager</span> deploys a separate <span class="mono">PermissionedResolver</span> per subname and delegates <span class="mono">ROLE_SET_TEXT</span> strictly to allowed key prefixes via <span class="mono">grantSetterRoles</span>.</li>
+            <li><b>ENSIP-26 &amp; ENSIP-28 Discovery:</b> Stores <span class="mono">endpoints</span>, <span class="mono">ownedAccounts</span>, and signed Hedera account consent proofs (<span class="mono">accounts[hedera:296][...]</span>), verified via <span class="mono">resolveProfile()</span>.</li>
+            <li><b>Fresh Signature Guard:</b> <span class="mono">verifyRoleSignature()</span> enforces <span class="mono">{ fresh: true }</span> Sepolia reads so revoked keys cannot act on stale cached state.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card mint">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
+          <div>
+            <div class="tid">LIVE EXECUTION POLICY KILL-SWITCH</div>
+            <h3>Zero Hardcoded Policies: Every Decision Reads Sepolia Live</h3>
+            <p style="font-size:13.5px;margin-top:4px">
+              Before accepting any LLM plan, Ballast resolves <span class="mono">ballast.status</span>, <span class="mono">ballast.role</span>, <span class="mono">ballast.maxUsdPerPlan</span>, and <span class="mono">ballast.updatedAt</span> through Sepolia's <span class="mono">UniversalResolver</span> (<span class="mono">0xeeeeeeee…4eeee</span>). Flipping <span class="mono">ballast.status = revoked</span> immediately halts execution across the whole treasury desk and cancels pending swaps.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="slide-foot">
+      <span>ENSv2 modules: <span class="mono">packages/ens/src/{registry,standards,fleet,records,v2}.ts</span></span>
+      <span>Slide 5 / 9</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: BLOXCHAIN GOVERNANCE -->
+  <section class="slide" data-title="Bloxchain Governance">
+    <div class="slide-head">
+      <div class="brand">PARTNER PRIZE · PARTICLECS ("BLOXCHAIN")</div>
+      <span class="kicker lem">GOVERNED ACCOUNT + BALLASTPOLICYGATE + FOUNDRY HARDENED</span>
+    </div>
+    <div class="body">
+      <div class="grid-2">
+        <div class="card lem">
+          <div class="tid">ON-CHAIN POLICY GATE</div>
+          <h3>Asymmetric RBAC + Timelock Guardrails</h3>
+          <ul class="clean">
+            <li><b>Governed Account:</b> Official <span class="mono">BasicFactory</span> clone <a class="tx" href="https://sepolia.etherscan.io/address/0x3984D5EA05883df7b1C0Dd3DD290632F5072152B">0x3984…152B</a> holds the policy setter roles for <span class="mono">planner.ballast.eth</span> through <a class="tx" href="https://sepolia.etherscan.io/address/0xa7d62828e26d23d32940959e243877B4a3901cD8">BallastPolicyGate</a>.</li>
+            <li><b>Emergency Fire is Instant:</b> <span class="mono">BALLAST_FLEET_AGENT</span> can call <span class="mono">revokeAgent(bytes,string)</span> (<span class="mono">0xba916423</span>) via 1 meta-tx (<span class="mono">requestAndApproveExecution</span>).</li>
+            <li><b>Rehire &amp; Cap Increases Are Slow:</b> <span class="mono">setPolicy(...)</span> (<span class="mono">0xd8bf18d5</span>) requires <span class="mono">executeWithTimeLock</span> (24h timelock) + human <span class="mono">OWNER_ROLE</span> approval.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="tid">CONTRACT HARDENING &amp; FEEDBACK.MD</div>
+          <h3>Security Fixes &amp; SDK Findings Shared</h3>
+          <ul class="clean">
+            <li><b>Monotonic Timelock Protection:</b> Added <span class="mono">lastUpdatedAt</span> tracking (<span class="mono">StalePolicyUpdate</span> revert) so an old queued restore cannot silently re-enable an agent fired more recently.</li>
+            <li><b>Per-Agent Resolver Routing &amp; DNS Bounds:</b> Added <span class="mono">setAgentResolver</span> mapping + RFC 1035 label checks (<span class="mono">&lt;= 63</span> bytes, no embedded NUL) + indexed events (<b>11/11 Foundry tests pass</b>).</li>
+            <li><b>SDK Feedback (<span class="mono">FEEDBACK.md</span>):</b> Documented Sepolia findings on ~77M gas <span class="mono">cloneBloxDeterministic</span> simulation caps, meta-tx gas under-estimation, and plain-object error wrapping.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card soft">
+        <h3>Why <span class="mono">BallastPolicyGate</span> Cannot Be Bypassed</h3>
+        <p style="font-size:13.5px;margin-top:4px">
+          Because Bloxchain's RBAC whitelists function <b>selectors + target contracts</b>, whitelisting <span class="mono">PermissionedResolver.setText(bytes,string,string)</span> directly would let an agent set arbitrary ENS records or overwrite its own cap. Instead, only <span class="mono">BallastPolicyGate</span>'s two guarded entrypoints (<span class="mono">revokeAgent</span> and <span class="mono">setPolicy</span>) are allowlisted — the gate enforces key names, cap transitions, and timelocks before forwarding to ENS.
+        </p>
+      </div>
+    </div>
+    <div class="slide-foot">
+      <span>Governance package: <span class="mono">packages/governance/contracts/src/BallastPolicyGate.sol</span> · <span class="mono">packages/governance/src/governance.ts</span> · <span class="mono">FEEDBACK.md</span></span>
+      <span>Slide 6 / 9</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: BLOXCHAIN ALLOWED VS REJECTED -->
+  <section class="slide" data-title="Bloxchain Proofs">
+    <div class="slide-head">
+      <div class="brand">BLOXCHAIN PROOF MATRIX · ALLOWED VS. REJECTED ON-CHAIN</div>
+      <span class="kicker tom">LIVE SEPOLIA ENFORCEMENT (SURFACED IN WEB DESK)</span>
+    </div>
+    <div class="body">
+      <div class="grid-2">
+        <div class="card mint">
+          <div class="tid">ALLOWED &amp; TIMELOCKED FLOWS</div>
+          <h3>Policy Transitions Executed On-Chain</h3>
+          <ul class="clean">
+            <li>
+              <b>1. Instant Agent Fire (<span class="mono">revokeAgent</span>):</b><br>
+              Fleet agent disabled <span class="mono">planner.ballast.eth</span> in 1 meta-tx → <a class="tx" href="https://sepolia.etherscan.io/tx/0xbb78a9b2462fe2a83b4e908da4d990c25a114283a8b5e27494976eb9264cb53b">0xbb78a9b2…cb53b</a>.<br>
+              Live app immediately refused a valid plan (HCS seq <span class="mono">41</span>).
+            </li>
+            <li>
+              <b>2. Rehire Queued (<span class="mono">executeWithTimeLock</span>):</b><br>
+              Restoring planner at <span class="mono">$2,000</span> cap stayed <span class="mono">PENDING</span> behind 24h timelock → <a class="tx" href="https://sepolia.etherscan.io/tx/0xb410637745b7ab1e0b30944f50074e2970e91ad98f90976c5caf86bcc2178eca">0xb4106377…78eca</a>.
+            </li>
+            <li>
+              <b>3. Owner Approved (<span class="mono">approveTimeLockExecution</span>):</b><br>
+              Human <span class="mono">OWNER_ROLE</span> approved restoration → <a class="tx" href="https://sepolia.etherscan.io/tx/0xa64494c014883d777cabb2aad5b06934891e35c4e7e33e834a1d095953553f93">0xa64494c0…3f93</a>.
+            </li>
+          </ul>
+        </div>
+
+        <div class="card tom">
+          <div class="tid">REJECTED ON-CHAIN (REVERTED TX PROOFS)</div>
+          <h3>Blocked Actions &amp; Custom Errors</h3>
+          <ul class="clean">
+            <li>
+              <b>1. Non-Allowlisted Target Call → <span class="mono">TargetNotWhitelisted</span>:</b><br>
+              Agent tried calling an external contract outside Bloxchain target whitelist → <a class="tx" href="https://sepolia.etherscan.io/tx/0xb2c18f7a3af27844b4c14f0da8d0888c91b939862980f4d3479095607290c152">0xb2c18f7a…0c152</a>.
+            </li>
+            <li>
+              <b>2. Raw <span class="mono">setText(bytes,string,string)</span> Bypass → <span class="mono">ResourceNotFound</span>:</b><br>
+              Agent tried calling ENS resolver directly to bypass <span class="mono">BallastPolicyGate</span> → <a class="tx" href="https://sepolia.etherscan.io/tx/0x505e1dee5ca4c3ef31b0c185426ed4df2e4efac6274b4260a8110e32bbbe7054">0x505e1dee…7054</a>.
+            </li>
+            <li>
+              <b>3. Self-Approval Escalation → <span class="mono">NoPermission</span>:</b><br>
+              Agent tried approving its own queued <span class="mono">setPolicy</span> restoration → <a class="tx" href="https://sepolia.etherscan.io/tx/0x07c4406fe0976eef66cdc8f30ce5c67410f4cd28daef803c42461d48c1ff1290">0x07c4406f…1290</a>.
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="slide-foot">
+      <span>Both columns render live in <span class="mono">apps/web</span> ("Allowed vs. blocked on-chain") using keyless <span class="mono">readSepoliaGovernanceSnapshot()</span> + verified tx cards.</span>
+      <span>Slide 7 / 9</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 8: VERIFICATION & TRANSPARENCY -->
+  <section class="slide" data-title="Quality & Limits">
+    <div class="slide-head">
+      <div class="brand">VERIFICATION, JUDGE UX &amp; KNOWN LIMITS</div>
+      <span class="kicker">208 AUTOMATED TESTS PASSING · ZERO CREDENTIALS EXPOSED</span>
+    </div>
+    <div class="body">
+      <div class="grid-4">
+        <div class="card mint">
+          <div class="tid">VITEST SUITE</div>
+          <div class="big-stat">197</div>
+          <p style="font-size:12.5px">Passing across all 6 workspace packages (<span class="mono">core</span> 11, <span class="mono">agents</span> 72, <span class="mono">ens</span> 30, <span class="mono">governance</span> 15, <span class="mono">hedera</span> 37, <span class="mono">web</span> 32).</p>
+        </div>
+        <div class="card cob">
+          <div class="tid">FOUNDRY CONTRACTS</div>
+          <div class="big-stat">11 / 11</div>
+          <p style="font-size:12.5px"><span class="mono">forge test</span> passing on <span class="mono">BallastPolicyGate.sol</span> including 256 fuzz runs &amp; timelock replay checks.</p>
+        </div>
+        <div class="card lem">
+          <div class="tid">TYPECHECK &amp; BUILD</div>
+          <div class="big-stat">6 / 6</div>
+          <p style="font-size:12.5px">Zero errors in <span class="mono">pnpm -r typecheck</span> &amp; Next.js 16 production build; <span class="mono">0</span> console/network errors in live desk.</p>
+        </div>
+        <div class="card soft">
+          <div class="tid">VERIFICATION UX</div>
+          <div class="big-stat">SHA-256</div>
+          <p style="font-size:12.5px">Browser WebCrypto verifier checks canonical decision JSON against HCS hashes; interactive <span class="mono">ask</span> resolution &amp; raw bill viewer.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Upfront Known Limits (Judge Transparency)</h3>
+        <table class="tbl">
+          <tbody>
+            <tr>
+              <td style="width:24%"><b>Public Demo Mode</b></td>
+              <td><a class="tx" href="https://ballast-treasury.vercel.app">ballast-treasury.vercel.app</a> intentionally runs mock mode (zero server private keys); UI badges <span class="mono">Simulated testnet</span> while linking directly to verified Sepolia &amp; Hedera testnet proofs.</td>
+            </tr>
+            <tr>
+              <td><b>Testnet Pool Skew</b></td>
+              <td>Testnet SaucerSwap WHBAR/USDC pool is mispriced relative to Chainlink; Ballast explicitly separates oracle (timing) vs. pool (sizing) and displays both numbers in the header.</td>
+            </tr>
+            <tr>
+              <td><b>Governance Scope</b></td>
+              <td>Sepolia <span class="mono">BallastPolicyGate</span> governs <span class="mono">planner.ballast.eth</span> (the agent whose revocation halts execution &amp; cancels schedules); updated multi-agent resolver routing is verified in Foundry.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="slide-foot">
+      <span>Live desk verified at <span class="mono">http://localhost:3100</span> and <span class="mono">GET /.well-known/ucp</span>.</span>
+      <span>Slide 8 / 9</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 9: JUDGE QUICK LINKS -->
+  <section class="slide" data-title="Judge Links">
+    <div class="slide-head">
+      <div class="brand">VERIFICATION &amp; JUDGE QUICK-LINKS</div>
+      <span class="kicker mint">ALL PROOF LINKS LIVE ON TESTNETS</span>
+    </div>
+    <div class="body">
+      <div class="grid-2">
+        <div class="card cob">
+          <div class="tid">SOURCE &amp; LIVE DESK</div>
+          <h3>Start Here</h3>
+          <ul class="clean">
+            <li><b>Public GitHub Repo:</b> <a class="tx" href="https://github.com/roshan-zirconlabs/ballast">github.com/roshan-zirconlabs/ballast</a></li>
+            <li><b>Hosted Demo (Mock + Proofs):</b> <a class="tx" href="https://ballast-treasury.vercel.app">ballast-treasury.vercel.app</a></li>
+            <li><b>Bloxchain Builder Feedback:</b> <span class="mono">FEEDBACK.md</span> in repo root</li>
+          </ul>
+        </div>
+        <div class="card mint">
+          <div class="tid">HEDERA TESTNET</div>
+          <h3>HashScan Proofs</h3>
+          <ul class="clean">
+            <li><b>HCS Audit Topic:</b> <a class="tx" href="https://hashscan.io/testnet/topic/0.0.11727647">0.0.11727647</a></li>
+            <li><b>Scheduled Swap:</b> <a class="tx" href="https://hashscan.io/testnet/schedule/0.0.11730623">0.0.11730623</a></li>
+            <li><b>Executed 312.83 USDC Tx:</b> <a class="tx" href="https://hashscan.io/testnet/transaction/0.0.11727646-1796398240-990307990">0.0.11727646…990307990</a></li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="tid">ENSv2 SEPOLIA</div>
+          <h3>Subnames &amp; Registration</h3>
+          <ul class="clean">
+            <li><b>Parent &amp; Agents:</b> <a class="tx" href="https://sepolia.app.ens.domains/ballast.eth">ballast.eth</a> · <a class="tx" href="https://sepolia.app.ens.domains/reader.ballast.eth">reader</a> · <a class="tx" href="https://sepolia.app.ens.domains/challenger.ballast.eth">challenger</a> · <a class="tx" href="https://sepolia.app.ens.domains/planner.ballast.eth">planner</a></li>
+            <li><b>Parent Register Tx:</b> <a class="tx" href="https://sepolia.etherscan.io/tx/0xb11f540fd93a7c5cb44b17fa9c1eb3ff710e2e76c3ef6fcbfea3be35e241d051">0xb11f540f…d051</a></li>
+          </ul>
+        </div>
+        <div class="card lem">
+          <div class="tid">BLOXCHAIN SEPOLIA</div>
+          <h3>Contracts &amp; On-Chain Guard</h3>
+          <ul class="clean">
+            <li><b>Governed Account:</b> <a class="tx" href="https://sepolia.etherscan.io/address/0x3984D5EA05883df7b1C0Dd3DD290632F5072152B">0x3984…152B</a></li>
+            <li><b>BallastPolicyGate:</b> <a class="tx" href="https://sepolia.etherscan.io/address/0xa7d62828e26d23d32940959e243877B4a3901cD8">0xa7d6…1cD8</a></li>
+            <li><b>Allowed Fire / Held / Approved &amp; 3 Rejected Txs:</b> linked in <span class="mono">README.md</span> &amp; Slide 7</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="slide-foot">
+      <span>Thank you — press <b>Save PDF</b> above to export a clean 9-slide 16:9 deck for submission.</span>
+      <span>Slide 9 / 9</span>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(() => {
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const dotsEl = document.getElementById('dots');
+  const counterEl = document.getElementById('counter');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const printBtn = document.getElementById('printBtn');
+  let index = 0;
+
+  slides.forEach((s, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dot-btn';
+    btn.title = `Slide ${i + 1}: ${s.dataset.title || ''}`;
+    btn.addEventListener('click', () => show(i));
+    dotsEl.appendChild(btn);
+  });
+
+  const dots = Array.from(dotsEl.children);
+
+  function show(next) {
+    index = Math.max(0, Math.min(slides.length - 1, next));
+    slides.forEach((s, i) => s.classList.toggle('active', i === index));
+    dots.forEach((d, i) => d.classList.toggle('active', i === index));
+    counterEl.textContent = `${index + 1} / ${slides.length}`;
+    if (window.location.hash !== `#${index + 1}`) {
+      history.replaceState(null, '', `#${index + 1}`);
+    }
+  }
+
+  prevBtn.addEventListener('click', () => show(index - 1));
+  nextBtn.addEventListener('click', () => show(index + 1));
+  printBtn.addEventListener('click', () => window.print());
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+      if (document.activeElement?.tagName !== 'A' && document.activeElement?.tagName !== 'BUTTON') {
+        e.preventDefault();
+        show(index + 1);
+      }
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault();
+      show(index - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      show(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      show(slides.length - 1);
+    }
+  });
+
+  const hashNum = parseInt(window.location.hash.replace('#', ''), 10);
+  if (Number.isFinite(hashNum) && hashNum >= 1 && hashNum <= slides.length) {
+    show(hashNum - 1);
+  } else {
+    show(0);
+  }
+})();
+</script>
+</body>
+</html>
