@@ -240,6 +240,7 @@ async function run(s: Store): Promise<void> {
 
 /** Poll schedules that are waiting on the human key. Caller holds the lock. */
 async function refresh(s: Store): Promise<void> {
+  let executedAny = false;
   for (const [oid, rec] of s.execs) {
     const st = rec.state;
     if (st.s !== 'scheduled' && st.s !== 'awaiting_signature') continue;
@@ -266,10 +267,18 @@ async function refresh(s: Store): Promise<void> {
       const o = s.obligations.find((x) => x.id === oid);
       if (o) o.status = 'paid';
       if (s.ports.demo && decision.calc) s.ports.demo.settle(decision.calc.hbarToSwap, Number(next.usdcOut) / 1e6);
+      executedAny = true;
     } else if (next.s === 'failed' || next.s === 'expired') {
       rec.state = next;
       rec.locked = false;
       rec.resultHcs = await publish(s, { type: 'result', decisionId: decision.id, scheduleId: st.scheduleId, txId: next.s === 'failed' ? next.txId ?? '' : '', status: next.s }).catch(() => null);
+    }
+  }
+  if (executedAny) {
+    try {
+      s.market = await s.ports.priceFeed.snapshot();
+    } catch {
+      // Keep the previous s.market if re-reading fails; the swap still happened.
     }
   }
 }
