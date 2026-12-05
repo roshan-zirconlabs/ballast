@@ -22,6 +22,9 @@ const config: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ['@ballast/core', '@ballast/agents', '@ballast/hedera', '@ballast/ens'],
   poweredByHeader: false,
+  // lib/bench.ts reads the eval scoreboard from outside apps/web; ship it with the server bundle.
+  outputFileTracingRoot: root,
+  outputFileTracingIncludes: { '/*': ['../../packages/agents/eval/results.json'] },
   // Webpack (not Turbopack): @ballast/core imports its .ts files with .js extensions, which
   // needs resolve.extensionAlias. Scripts pass --webpack.
   webpack(cfg) {

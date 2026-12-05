@@ -15,3 +15,5 @@ coverage/
 broadcast/
 cache/
 briefs/
+.vercel
+.env*
