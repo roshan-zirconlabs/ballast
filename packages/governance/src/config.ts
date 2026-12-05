@@ -166,6 +166,23 @@ function makeSigner(chain: Chain, transport: Transport, key: Hex): Signer {
 }
 
 /**
+ * The official BasicFactory clone needs ~77M gas (FACTS.md §1). Many public RPCs cap eth_call /
+ * eth_estimateGas below that (geth's default 50M) or refuse such large raw transactions. Optional
+ * SEPOLIA_SEND_RPC_URL broadcasts signed transactions through a second RPC while reads and
+ * simulations stay on SEPOLIA_RPC_URL.
+ */
+export function sepoliaTransport(rpcUrl: string, sendRpcUrl?: string): Transport {
+  const read = http(rpcUrl);
+  if (!sendRpcUrl) return read;
+  const send = http(sendRpcUrl);
+  return ((args) => {
+    const r = read(args);
+    const s = send(args);
+    return { ...r, request: ((req) => (req.method === 'eth_sendRawTransaction' ? s.request(req) : r.request(req))) as typeof r.request };
+  }) as Transport;
+}
+
+/**
  * Builds Sepolia public & wallet clients and verifies the connected RPC reports chainId 11155111.
  */
 export async function createSepoliaContext(
@@ -174,7 +191,7 @@ export async function createSepoliaContext(
 ): Promise<SepoliaContext> {
   const chain = sepolia;
   assertSepoliaChainId(chain.id);
-  const transport = opts.transport ?? http(env.rpcUrl);
+  const transport = opts.transport ?? sepoliaTransport(env.rpcUrl, process.env.SEPOLIA_SEND_RPC_URL?.trim());
   const publicClient = createPublicClient({ chain, transport });
   const rpcChainId = await publicClient.getChainId();
   assertSepoliaChainId(rpcChainId);

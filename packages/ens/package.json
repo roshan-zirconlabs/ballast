@@ -5,14 +5,17 @@
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p .",
     "register": "tsx scripts/register.ts",
     "fire": "tsx scripts/fire.ts",
     "hire": "tsx scripts/hire.ts",
-    "show": "tsx scripts/show.ts"
+    "show": "tsx scripts/show.ts",
+    "register-parent": "tsx scripts/register-parent.ts"
   },
   "dependencies": {
     "@ballast/core": "workspace:*",

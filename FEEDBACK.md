@@ -40,3 +40,16 @@ Written while integrating `@ballast/governance`: using a Bloxchain `BasicAccount
    - `EngineBlox.executeTransaction` forwards `gasleft()` when `TxParams.gasLimit == 0`, whereas `GuardController.executeWithTimeLock` / `MetaTransactionSigner` take `gasLimit` as a required parameter with no hint that `0n` means "forward all remaining gas" (critical for multi-action `guardConfigBatch` / `roleConfigBatch` calls so they don't fail inside the inner call).
 4. **No built-in `BasicAccount` combined ABI/wrapper**:
    - A `BasicAccount` clone combines `GuardController`, `RuntimeRBAC`, and `SecureOwnable`, yet `GuardController` and `RuntimeRBAC` are separate wrapper classes using separate ABIs (`GuardControllerABIJson`, `RuntimeRBACABIJson`). Having `basicAccountAbi` exported from `@bloxchain/sdk/abi` is helpful, and a unified `BasicAccount` client (or composing `GuardController` + `RuntimeRBAC` + `SecureOwnable` on one instance) would cut boilerplate.
+
+## Found during the live Sepolia deployment (2026-12-05)
+
+- **Minting fails on common public RPCs with an opaque error.** `cloneBloxDeterministic` needs ~77M gas.
+  publicnode and 1rpc cap `eth_call` below that, so the SDK's pre-flight simulation reports the factory's
+  `OperationFailed()` (the clone's `initialize` ran out of gas), which reads like a bad argument. Suggest:
+  catch this in the SDK and say "simulation gas cap too low; this mint needs ~77M", and name RPCs that work.
+- **Gas estimation under-estimates meta-tx config batches.** With `gasLimit: 0` the inner call gets
+  `gasleft()` inside a try/catch, so `eth_estimateGas` returns the smallest gas at which the *outer* call
+  succeeds: 9.76M on our run, inner record `FAILED` with empty revert data, gas spent. `assertInnerSuccess`
+  caught it (thank you), but the default path should pad or use a documented gas for
+  `guardConfigBatchRequestAndApprove` / `roleConfigBatchRequestAndApprove`.
+- **Errors thrown as plain objects** print as `[object Object]` with a naive `String(err)`.

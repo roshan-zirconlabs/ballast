@@ -154,18 +154,38 @@ LLM output varies between runs. Every miss and the models that answered:
 ## Sponsor Integrations
 
 - **Hedera:** Hedera Consensus Service (HCS) audit trail hashing, scheduled transactions wrapping SaucerSwap V1 router calls, Chainlink HBAR/USD price feed, and SaucerSwap testnet liquidity pools.
-- **ENS:** ENSv2 Permissioned Resolver subnames on Sepolia following ENSIP-26/28 standards for agent policy registry and revocation.
-- **Bloxchain:** Governed manager account integration (`packages/governance`). Code and tests (12 vitest, 8 forge) are done; the Sepolia deployment waits on funded wallets (below).
+- **ENS:** `ballast.eth` on Sepolia (ENSv2); each agent is a subname with its own Permissioned Resolver, ENSIP-26/28 records, and a `ballast.status` the executor obeys.
+- **Bloxchain:** Governed account on Sepolia owns the planner's ENS policy: fire is instant, rehire is held for the human owner, everything else is rejected on-chain (below).
 
-### Sepolia (ENS + Bloxchain)
+### Live on Sepolia (2026-12-05)
 
-Keys live in the distributed-ai vault (`.dai-keys` maps names; nothing in `.env`). Test wallets:
-- Manager / Bloxchain owner `0x1A33CAa99035671a082358dD6E238de77F5b6823`
-- Bloxchain agent `0xE584Ca3A98bbC4790F091907A77C508F30669778`
+**ENS (ENSv2).** `ballast.eth` registered from code (`register-parent`: commit, 60 s, register, paid in
+Sepolia MockUSDC) ([register tx](https://sepolia.etherscan.io/tx/0xb11f540fd93a7c5cb44b17fa9c1eb3ff710e2e76c3ef6fcbfea3be35e241d051)).
+Each agent is a subname with its own Permissioned Resolver and ENSIP-26/28 records:
+[reader](https://sepolia.app.ens.domains/reader.ballast.eth) ·
+[challenger](https://sepolia.app.ens.domains/challenger.ballast.eth) ·
+[planner](https://sepolia.app.ens.domains/planner.ballast.eth).
 
-Fund both with Sepolia ETH, register the parent `.eth` name on Sepolia owned by the manager, set
-`ENS_PARENT_NAME` in `.env.local`, then run with `with-keys.sh`: `pnpm --filter @ballast/ens register`,
-`pnpm --filter @ballast/governance deploy`, `demo:allowed`, `demo:rejected`.
+**Bloxchain.** Governed account [`0x3984…152B`](https://sepolia.etherscan.io/address/0x3984D5EA05883df7b1C0Dd3DD290632F5072152B)
+(official `BasicFactory`) owns the planner's policy keys through `BallastPolicyGate`
+[`0xa7d6…1cD8`](https://sepolia.etherscan.io/address/0xa7d62828e26d23d32940959e243877B4a3901cD8).
+
+**Fire → refuse → rehire, end to end:**
+1. Allowed instantly: the fleet agent fired the planner in one meta-transaction
+   ([tx](https://sepolia.etherscan.io/tx/0xbb78a9b2462fe2a83b4e908da4d990c25a114283a8b5e27494976eb9264cb53b)); `planner.ballast.eth` → `ballast.status = revoked`.
+2. Live app, same bills as the Hedera run: for Skyline the planner said convert and Grok raised no
+   objection, but code read the revoked ENS policy and refused (HCS seq 41). Every bill was refused.
+3. Rejected on-chain: the agent calling a non-allowlisted target
+   ([tx](https://sepolia.etherscan.io/tx/0xb2c18f7a3af27844b4c14f0da8d0888c91b939862980f4d3479095607290c152), `TargetNotWhitelisted`),
+   a raw `setText` ([tx](https://sepolia.etherscan.io/tx/0x505e1dee5ca4c3ef31b0c185426ed4df2e4efac6274b4260a8110e32bbbe7054), `ResourceNotFound`),
+   and approving its own request ([tx](https://sepolia.etherscan.io/tx/0x07c4406fe0976eef66cdc8f30ce5c67410f4cd28daef803c42461d48c1ff1290), `NoPermission`).
+4. Held for a human: reinstating the planner was queued `PENDING` (24 h timelock)
+   ([tx](https://sepolia.etherscan.io/tx/0xb410637745b7ab1e0b30944f50074e2970e91ad98f90976c5caf86bcc2178eca)) until the owner approved it
+   ([tx](https://sepolia.etherscan.io/tx/0xa64494c014883d777cabb2aad5b06934891e35c4e7e33e834a1d095953553f93)); planner ACTIVE, $2,000 cap.
+
+Keys live in the distributed-ai vault (`.dai-keys` maps names). Run scripts with `with-keys.sh`.
+The account clone needs ~77M gas: use an RPC that simulates it (`SEPOLIA_RPC_URL=https://sepolia.gateway.tenderly.co`)
+and broadcast elsewhere (`SEPOLIA_SEND_RPC_URL`). Use `pnpm --filter @ballast/governance run deploy` (`run`: `pnpm deploy` is a built-in).
 
 ## AI Attribution
 

@@ -68,7 +68,7 @@ Source: https://docs.ens.domains/ensv2/subnames ("Subnames as Resolver Records")
 
 - FACT: use the ENS App for Sepolia, `https://sepolia.app.ens.domains` (https://docs.ens.domains/learn/deployments).
 - FACT: ENSv2 registration is commit → wait ≥ `MIN_COMMITMENT_AGE` (60 s) → `register(label, owner, secret, subregistry, resolver, duration, paymentToken, referrer)`, paid in an ERC-20 (https://docs.ens.domains/ensv2/eth-registrar).
-- OPEN: which test stablecoin Sepolia accepts — the deployments page lists MockUSDC `0x240b0316df57887dbbe58b586508b19e633a14aa`, while the readiness page lists Circle Sepolia USDC `0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238` and others. The ENS App handles this; we do not register the parent from code.
+- VERIFIED LIVE (2026-12-05): the deployed ETHRegistrar matches `contracts-v2` `IETHRegistrar` (commit, register, getRegisterPrice, isAvailable, makeCommitment; MIN_COMMITMENT_AGE 60 s, MAX 86400 s, MIN_REGISTER_DURATION 28 days). `getRegisterPrice` accepts both MockUSDC `0x240b…14aa` and Circle USDC `0x1c7D…7238` (1 year of a 7-letter name = 8.000021). MockUSDC has a permissionless `mint`, so `scripts/register-parent.ts` registers the parent from code: `ballast.eth`, tx `0xb11f540f…d051`. Subregistry and resolver were left zero; `register.ts` then attached a UserRegistry (the owner did hold `ROLE_SET_SUBREGISTRY`).
 - NOT FOUND in docs: whether the App gives a new name a Permissioned Resolver by default. `register.ts` checks the resolver at run time and stops with a clear message if the manager cannot write to it.
 
 ## 5. Text-record keys
@@ -121,7 +121,7 @@ agent key. `ballast.*` is not delegated.
 
 - `getEnsAddress('ur.integration-tests.eth')` with viem 2.58.8 on Sepolia → `0x2222…2222`, the "library is current" answer from https://docs.ens.domains/web/ensv2-readiness.
 - `EnsPolicyRegistry.get('planner')` for an unregistered parent → `null` (fail closed).
-- Not yet verified live: writes (needs a funded manager that owns a parent name).
+- VERIFIED LIVE (2026-12-05): `register.ts` deployed the UserRegistry, three per-agent Permissioned Resolvers, wrote records, delegated profile keys; `show.ts` resolved all three through the Universal Resolver.
 
 ## 7. Hedera accounts listed under ENSIP-28
 

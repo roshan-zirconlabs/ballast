@@ -118,3 +118,9 @@ Facts:
   - `onlyAccount`: only `account` (the Bloxchain `BasicAccount` clone) may invoke `revokeAgent` or `setPolicy`; any other caller reverts `NotAccount(msg.sender)`.
   - `_checkName`: requires an exact single label directly under `parentDns` (`<len><label><parentDns>`), reverting `NameOutsideParent(name)` for unrelated names, deep subnames, or the parent itself.
   - `MockTextResolver` (`contracts/src/MockTextResolver.sol`): test/demo-only resolver stand-in with `grantTextKey(key, account)` when no live Sepolia ENS parent resolver is available.
+
+## Live deployment notes (2026-12-05, Sepolia)
+
+- FACT (observed): `cloneBloxDeterministic` needs ~77.1M gas (`eth_estimateGas` on Tenderly's public gateway: 77,130,931). Sepolia block gas limit is 200M. publicnode and 1rpc cap `eth_call` below that and return the factory's `OperationFailed()` (0x0364eed2) because the inner `initialize` runs out of gas. Tenderly's gateway simulates it but refuses the 100M-gas raw transaction (429 "Request exceeds defined limit"), hence `SEPOLIA_SEND_RPC_URL` (`sepoliaTransport` in `src/config.ts`).
+- FACT (observed): config batches forward `gasleft()` to the inner execution inside a try/catch, so `eth_estimateGas` under-estimates: estimate 9.76M, outer success, inner `FAILED` with empty revert data. `CONFIG_BATCH_GAS = 30M` fixes it.
+- Deployed: account `0x3984D5EA05883df7b1C0Dd3DD290632F5072152B`, gate `0xa7d62828e26d23d32940959e243877B4a3901cD8` over the planner's resolver `0x605E9F4777e27C86B8F065cf2eAA03769E21977C`. The gate writes one resolver, and each agent has its own (ENS fleet design), so this deployment governs the planner, whose revocation the executor enforces.

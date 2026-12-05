@@ -49,10 +49,10 @@ or SaucerSwap reverts with "Safe token transfer failed!".
 ## Demo video, Bloxchain (2–4 min)
 Governed Account on Sepolia as fleet manager: `status`, `demo:allowed` (agent request inside policy goes
 through), `demo:rejected` (outside policy, rejected on-chain), show both txs on Etherscan, point to
-`FEEDBACK.md`. Needs the Sepolia wallet funded first (see README "Sepolia").
+`FEEDBACK.md`. All txs are linked in README "Live on Sepolia"; rerun live with `with-keys.sh`.
 
 ## Checklist
-- [ ] Fund Sepolia wallets, register parent name, run ENS `register` and Bloxchain `deploy`/demos
+- [x] Fund Sepolia wallets, register parent name, run ENS `register` and Bloxchain `deploy`/demos
 - [ ] Record videos (two)
 - [ ] ETHGlobal submission form: description, how it's made, repo, demo link, videos
 - [ ] Bloxchain feedback form (uses `FEEDBACK.md`)

@@ -119,7 +119,12 @@ export async function main(fn: () => Promise<void>): Promise<never | void> {
   try {
     await fn();
   } catch (err) {
-    const msg = err instanceof Error ? err.message.split('\n')[0] : String(err);
+    // SDK errors are sometimes plain objects; print their fields instead of "[object Object]".
+    const msg = err instanceof Error
+      ? err.message.split('\n')[0]
+      : typeof err === 'object' && err !== null
+        ? JSON.stringify(err, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)).slice(0, 600)
+        : String(err);
     console.error(`error: ${msg}`);
     process.exit(1);
   }

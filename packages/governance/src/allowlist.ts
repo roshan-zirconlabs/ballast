@@ -258,6 +258,14 @@ export async function discoverGateAddress(
 }
 
 /** Idempotently configures guard schemas, gate target whitelists, FLEET_AGENT role, and grants. */
+/**
+ * Explicit gas for config batches. The inner execution forwards gasleft() (gasLimit 0) inside a
+ * try/catch, so eth_estimateGas finds the smallest gas at which the OUTER call succeeds, even when
+ * the inner batch ran out of gas and was recorded FAILED (seen live on Sepolia: estimate 9.76M,
+ * inner FAILED with empty revert data). 30M leaves ample room; unused gas is not charged.
+ */
+export const CONFIG_BATCH_GAS = 30_000_000n;
+
 export async function ensureAccountConfigured(opts: {
   publicClient: PublicClient;
   chain: Chain;
@@ -322,7 +330,7 @@ export async function ensureAccountConfigured(opts: {
       ttl,
       submit: (metaTx) =>
         new GuardController(opts.publicClient, opts.broadcaster.wallet, opts.account, opts.chain)
-          .guardConfigBatchRequestAndApprove(metaTx, { from: opts.broadcaster.account.address }),
+          .guardConfigBatchRequestAndApprove(metaTx, { from: opts.broadcaster.account.address, gas: CONFIG_BATCH_GAS }),
     });
   }
 
@@ -397,7 +405,7 @@ export async function ensureAccountConfigured(opts: {
       ttl,
       submit: (metaTx) =>
         new RuntimeRBAC(opts.publicClient, opts.broadcaster.wallet, opts.account, opts.chain)
-          .roleConfigBatchRequestAndApprove(metaTx, { from: opts.broadcaster.account.address }),
+          .roleConfigBatchRequestAndApprove(metaTx, { from: opts.broadcaster.account.address, gas: CONFIG_BATCH_GAS }),
     });
   }
 
