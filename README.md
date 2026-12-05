@@ -2,6 +2,8 @@
 
 Ballast is a treasury agent for small teams that earn HBAR and pay dollar-denominated bills. It ingests messy financial documents, chats, and invoices, determines what is genuinely owed, and decides whether to convert, wait, ask, or refuse. Every trade requires a human co-signature from the treasury key, and every decision is hashed to the Hedera Consensus Service before any transaction moves. Built for ETHGlobal Agentic Markets.
 
+**Live demo:** https://ballast-treasury.vercel.app (mock mode: rule-based agents and an in-memory ledger, no keys, nothing touches a chain. The live-mode run on Hedera testnet is documented below.)
+
 ## How a Decision is Made
 
 The decision pipeline combines multi-provider AI reasoning with strict deterministic code guards:
@@ -49,6 +51,9 @@ the swap executed ([tx](https://hashscan.io/testnet/transaction/0.0.11727646-179
 treasury paid 125.25 HBAR (+0.70 fee) and received 312.830095 USDC, and the result was logged to HCS
 (seq 30). In the same run it asked about Northgate (audit condition), waited on Ivy, and refused the
 duplicate and the prompt-injection invoice.
+
+The three agents' HCS-14 identities (UAIDs) are published to the same audit topic, seq 31–33
+(`pnpm --filter @ballast/hedera run identity -- --publish`).
 
 ## Architecture
 
@@ -150,8 +155,18 @@ LLM output varies between runs. Every miss and the models that answered:
 
 - **Hedera:** Hedera Consensus Service (HCS) audit trail hashing, scheduled transactions wrapping SaucerSwap V1 router calls, Chainlink HBAR/USD price feed, and SaucerSwap testnet liquidity pools.
 - **ENS:** ENSv2 Permissioned Resolver subnames on Sepolia following ENSIP-26/28 standards for agent policy registry and revocation.
-- **Bloxchain:** Governed manager account integration (`packages/governance`) — status: in progress.
+- **Bloxchain:** Governed manager account integration (`packages/governance`). Code and tests (12 vitest, 8 forge) are done; the Sepolia deployment waits on funded wallets (below).
+
+### Sepolia (ENS + Bloxchain)
+
+Keys live in the distributed-ai vault (`.dai-keys` maps names; nothing in `.env`). Test wallets:
+- Manager / Bloxchain owner `0x1A33CAa99035671a082358dD6E238de77F5b6823`
+- Bloxchain agent `0xE584Ca3A98bbC4790F091907A77C508F30669778`
+
+Fund both with Sepolia ETH, register the parent `.eth` name on Sepolia owned by the manager, set
+`ENS_PARENT_NAME` in `.env.local`, then run with `with-keys.sh`: `pnpm --filter @ballast/ens register`,
+`pnpm --filter @ballast/governance deploy`, `demo:allowed`, `demo:rejected`.
 
 ## AI Attribution
 
-This project was built with Claude Code acting as technical lead, with Gemini and Grok coding workers operating via opencode. At runtime, the product itself employs Google Gemini and xAI Grok models across its reader, planner, and challenger roles.
+This project was built with Claude Code acting as technical lead, with Gemini and Grok coding workers operating via opencode and Google Antigravity CLI workers (`agy`). At runtime, the product itself employs Google Gemini and xAI Grok models across its reader, planner, and challenger roles.
