@@ -128,4 +128,39 @@ describe('readBench', () => {
       ranAt: '2026-12-04T11:00:00Z',
     });
   });
+
+  it('parses the eval runner output shape (meta, covers, score.correct)', async () => {
+    mockReadFile.mockResolvedValueOnce(
+      JSON.stringify({
+        meta: { generatedAt: '2026-12-04T13:45:01.520Z', chains: { reader: ['google:gemini-3.7-flash'], challenger: ['xai:grok-4.7'] } },
+        totals: { baseline: { correct: 0, total: 2 }, ballast: { correct: 1, total: 2 } },
+        cases: [
+          {
+            id: '01_northgate', covers: ['conditional payment'], expected: { verdict: 'ask' },
+            baseline: { score: { verdict: 'convert', correct: false } },
+            ballast: { score: { verdict: 'ask', correct: true } },
+          },
+          {
+            id: '05_amended', covers: ['amended amount'], expected: { verdict: 'convert' },
+            baseline: { score: { verdict: 'convert', correct: false } },
+            ballast: { score: { verdict: 'convert', correct: false } },
+          },
+        ],
+      }),
+    );
+
+    expect(await readBench()).toEqual({
+      state: 'ok',
+      total: 2,
+      ballast: 1,
+      baseline: 0,
+      rows: [
+        { label: 'Conditional payment', total: 1, ballast: 1, baseline: 0 },
+        { label: 'Amended amount', total: 1, ballast: 0, baseline: 0 },
+      ],
+      misses: ['05_amended: expected convert, Ballast said convert'],
+      model: 'reader gemini-3.7-flash · challenger grok-4.7',
+      ranAt: '2026-12-04T13:45:01.520Z',
+    });
+  });
 });

@@ -18,6 +18,26 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.i
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
+/** Verdict from `"ask"`, `{ verdict }` or the eval runner's `{ score: { verdict } }`. */
+function verdictOf(v: unknown): string | null {
+  if (typeof v === 'string') return v;
+  if (!isObj(v)) return null;
+  return str(v.verdict) ?? (isObj(v.score) ? str(v.score.verdict) : null);
+}
+
+/** The eval runner's own `score.correct` (verdict and amount), when present. */
+function correctOf(v: unknown): boolean | null {
+  return isObj(v) && isObj(v.score) && typeof v.score.correct === 'boolean' ? v.score.correct : null;
+}
+
+/** "reader gemini-3.7-flash · planner … · challenger grok-4.7": first model of each chain. */
+function chainsLabel(v: unknown): string | null {
+  if (!isObj(v)) return null;
+  const parts = Object.entries(v).flatMap(([role, chain]) =>
+    Array.isArray(chain) && typeof chain[0] === 'string' ? [`${role} ${chain[0].replace(/^[a-z]+:/, '')}`] : []);
+  return parts.length ? parts.join(' · ') : null;
+}
+
 export async function readBench(): Promise<BenchView> {
   let raw: string;
   try {
@@ -32,8 +52,9 @@ export async function readBench(): Promise<BenchView> {
     return { state: 'invalid', reason: 'results.json is not valid JSON.' };
   }
   if (!isObj(j)) return { state: 'invalid', reason: 'results.json is not an object.' };
-  const model = str(j.model);
-  const ranAt = str(j.ranAt) ?? str(j.ran_at) ?? str(j.timestamp);
+  const meta = isObj(j.meta) ? j.meta : {};
+  const model = str(j.model) ?? chainsLabel(meta.chains) ?? str(meta.model);
+  const ranAt = str(j.ranAt) ?? str(j.ran_at) ?? str(j.timestamp) ?? str(meta.generatedAt);
 
   if (Array.isArray(j.cases)) {
     const rows = new Map<string, BenchRow>();
@@ -41,15 +62,19 @@ export async function readBench(): Promise<BenchView> {
     let ballast = 0, baseline = 0, total = 0;
     for (const c of j.cases) {
       if (!isObj(c)) continue;
-      const expected = str(c.expected);
-      const b = str(c.ballast) ?? str(c.ballastVerdict) ?? (isObj(c.ballast) ? str(c.ballast.verdict) : null);
-      const r = str(c.baseline) ?? str(c.baselineVerdict) ?? (isObj(c.baseline) ? str(c.baseline.verdict) : null);
+      const expected = str(c.expected) ?? (isObj(c.expected) ? str(c.expected.verdict) : null);
+      const b = verdictOf(c.ballast) ?? str(c.ballastVerdict);
+      const r = verdictOf(c.baseline) ?? str(c.baselineVerdict);
       if (!expected || !b || !r) continue;
-      const label = str(c.category) ?? str(c.label) ?? 'Other';
+      const covers = Array.isArray(c.covers) ? str(c.covers[0]) : null;
+      const label = str(c.category) ?? str(c.label) ?? (covers ? covers.charAt(0).toUpperCase() + covers.slice(1) : 'Other');
       const row = rows.get(label) ?? { label, total: 0, ballast: 0, baseline: 0 };
       row.total++; total++;
-      if (b === expected) { row.ballast++; ballast++; } else misses.push(`${str(c.id) ?? label}: expected ${expected}, Ballast said ${b}`);
-      if (r === expected) { row.baseline++; baseline++; }
+      // The eval's own score also checks the amount, so prefer it over a bare verdict match.
+      const bOk = correctOf(c.ballast) ?? b === expected;
+      const rOk = correctOf(c.baseline) ?? r === expected;
+      if (bOk) { row.ballast++; ballast++; } else misses.push(`${str(c.id) ?? label}: expected ${expected}, Ballast said ${b}`);
+      if (rOk) { row.baseline++; baseline++; }
       rows.set(label, row);
     }
     if (!total) return { state: 'invalid', reason: 'results.json has no readable cases.' };
