@@ -29,6 +29,7 @@ import {
   TxAction,
   TxStatus,
   explainError,
+  flowReadiness,
   metaTxDeadlineFor,
   readInnerOutcomes,
   txStatusName,
@@ -37,11 +38,14 @@ import {
 } from '@bloxchain/sdk';
 import type { AgentRole } from '@ballast/core';
 import { ballastPolicyGateAbi } from './generated/contracts.js';
-import { agentName, dnsEncode } from './ens-name.js';
+import { agentName, dnsDecode, dnsEncode } from './ens-name.js';
 import {
+  BROADCASTER_ROLE,
+  FLEET_AGENT_ROLE,
   GATE_CALL_GAS,
   OP_REVOKE,
   OP_SET_POLICY,
+  OWNER_ROLE,
   REVOKE_SELECTOR,
   SET_POLICY_SELECTOR,
   opType,
@@ -64,6 +68,8 @@ export interface FleetGovernanceConfig {
   gate: Address;
   /** ENS parent, e.g. "ballast.eth"; agents live at <role>.<parent>. */
   parentName: string;
+  /** Optional role-holding address for keyless read-only calls (`eth_call({ from: readAs })`). */
+  readAs?: Address;
   owner?: Signer;
   agent?: Signer;
   broadcaster?: Signer;
@@ -103,10 +109,59 @@ export interface HeldRequest {
   releaseTime: bigint;
   requester: Address;
   target: Address;
+  ensName?: string;
+  action: 'revokeAgent' | 'setPolicy' | 'unknown';
   change: { name: Hex; active: boolean; maxUsdPerPlan: bigint; updatedAt: string } | null;
 }
 
-export class GovernanceError extends Error {}
+export interface GovernanceSnapshot {
+  chainId: number;
+  account: Address;
+  gate: Address;
+  gateResolver: Address | null;
+  owner: Address;
+  broadcasters: Address[];
+  timelockSec: bigint;
+  fleetAgents: Address[];
+  revokeOpen: boolean;
+  setPolicyOpen: boolean;
+  rawSetTextBlocked: boolean;
+  pending: HeldRequest[];
+}
+
+export class GovernanceError extends Error {
+  readonly errorName?: string;
+  constructor(message: string, opts?: { cause?: unknown; errorName?: string }) {
+    super(message, opts);
+    this.name = 'GovernanceError';
+    this.errorName = opts?.errorName;
+  }
+}
+
+function toGovernanceError(err: unknown): GovernanceError {
+  if (err instanceof GovernanceError) return err;
+  if (err && typeof err === 'object') {
+    const o = err as { userMessage?: unknown; message?: unknown; shortMessage?: unknown; errorName?: unknown };
+    const msg = typeof o.userMessage === 'string' && o.userMessage
+      ? o.userMessage
+      : typeof o.shortMessage === 'string' && o.shortMessage
+        ? o.shortMessage
+        : typeof o.message === 'string' && o.message
+          ? o.message
+          : JSON.stringify(err);
+    const errorName = typeof o.errorName === 'string' ? o.errorName : undefined;
+    return new GovernanceError(msg, { cause: err, errorName });
+  }
+  return new GovernanceError(String(err));
+}
+
+async function sdkCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    throw toGovernanceError(err);
+  }
+}
 
 export class FleetGovernance {
   readonly cfg: Required<Pick<FleetGovernanceConfig, 'metaTxTtlSec' | 'now'>> & FleetGovernanceConfig;
@@ -132,7 +187,7 @@ export class FleetGovernance {
       params,
     });
     const gc = this.controller(broadcaster);
-    const res = await gc.requestAndApproveExecution(signed, { from: broadcaster.account.address });
+    const res = await sdkCall(() => gc.requestAndApproveExecution(signed, { from: broadcaster.account.address }));
     return this.settle(res.hash);
   }
 
@@ -148,10 +203,10 @@ export class FleetGovernance {
       BigInt(change.maxUsdPerPlan),
       this.timestamp(),
     ]);
-    const res = await this.controller(who).executeWithTimeLock(
+    const res = await sdkCall(() => this.controller(who).executeWithTimeLock(
       this.cfg.gate, 0n, SET_POLICY_SELECTOR, params, GATE_CALL_GAS, opType(OP_SET_POLICY),
       { from: who.account.address },
-    );
+    ));
     const out = await this.settle(res.hash);
     if (out.txId !== null) out.releaseTime = (await this.getRecord(out.txId)).releaseTime;
     return out;
@@ -162,21 +217,23 @@ export class FleetGovernance {
     const owner = this.need('owner');
     const broadcaster = this.need('broadcaster');
     const signed = await this.signExisting(owner, txId, GC.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR as Hex, TxAction.SIGN_META_APPROVE);
-    const res = await this.controller(broadcaster).approveTimeLockExecutionWithMetaTx(signed, { from: broadcaster.account.address });
+    const res = await sdkCall(() =>
+      this.controller(broadcaster).approveTimeLockExecutionWithMetaTx(signed, { from: broadcaster.account.address }),
+    );
     return this.settle(res.hash);
   }
 
   /** Settle after the timelock: the owner approves directly (reverts BeforeReleaseTime if early). */
   async execute(txId: bigint): Promise<Outcome> {
     const owner = this.need('owner');
-    const res = await this.controller(owner).approveTimeLockExecution(txId, { from: owner.account.address });
+    const res = await sdkCall(() => this.controller(owner).approveTimeLockExecution(txId, { from: owner.account.address }));
     return this.settle(res.hash);
   }
 
   /** The owner cancels a held change. */
   async cancel(txId: bigint): Promise<Outcome> {
     const owner = this.need('owner');
-    const res = await this.controller(owner).cancelTimeLockExecution(txId, { from: owner.account.address });
+    const res = await sdkCall(() => this.controller(owner).cancelTimeLockExecution(txId, { from: owner.account.address }));
     return this.settle(res.hash);
   }
 
@@ -213,23 +270,46 @@ export class FleetGovernance {
   // ------------------------------------------------------------------ reads
 
   async pending(): Promise<bigint[]> {
-    return this.reader().getPendingTransactions();
+    const gc = await this.reader();
+    return sdkCall(() => gc.getPendingTransactions());
   }
 
   async getRecord(txId: bigint): Promise<TxRecord> {
-    return this.reader().getTransaction(txId);
+    const gc = await this.reader();
+    return sdkCall(() => gc.getTransaction(txId));
   }
 
   async describe(txId: bigint): Promise<HeldRequest> {
     const r = await this.getRecord(txId);
     let change: HeldRequest['change'] = null;
-    if (r.params.executionSelector.toLowerCase() === SET_POLICY_SELECTOR.toLowerCase()) {
-      const { args } = decodeFunctionData({
-        abi: ballastPolicyGateAbi,
-        data: (SET_POLICY_SELECTOR + r.params.executionParams.slice(2)) as Hex,
-      });
-      const [name, active, maxUsdPerPlan, updatedAt] = args as readonly [Hex, boolean, bigint, string];
-      change = { name, active, maxUsdPerPlan, updatedAt };
+    let ensName: string | undefined;
+    let action: HeldRequest['action'] = 'unknown';
+    const sel = r.params.executionSelector.toLowerCase();
+    if (sel === SET_POLICY_SELECTOR.toLowerCase()) {
+      action = 'setPolicy';
+      try {
+        const { args } = decodeFunctionData({
+          abi: ballastPolicyGateAbi,
+          data: (SET_POLICY_SELECTOR + r.params.executionParams.slice(2)) as Hex,
+        });
+        const [name, active, maxUsdPerPlan, updatedAt] = args as readonly [Hex, boolean, bigint, string];
+        change = { name, active, maxUsdPerPlan, updatedAt };
+        ensName = dnsDecode(name);
+      } catch {
+        // Keep partial request metadata if calldata decoding fails.
+      }
+    } else if (sel === REVOKE_SELECTOR.toLowerCase()) {
+      action = 'revokeAgent';
+      try {
+        const { args } = decodeFunctionData({
+          abi: ballastPolicyGateAbi,
+          data: (REVOKE_SELECTOR + r.params.executionParams.slice(2)) as Hex,
+        });
+        const [name] = args as readonly [Hex, string];
+        ensName = dnsDecode(name);
+      } catch {
+        // Keep partial request metadata if calldata decoding fails.
+      }
     }
     return {
       txId: r.txId,
@@ -237,6 +317,8 @@ export class FleetGovernance {
       releaseTime: r.releaseTime,
       requester: r.params.requester,
       target: r.params.target,
+      ensName,
+      action,
       change,
     };
   }
@@ -253,11 +335,18 @@ export class FleetGovernance {
     return new GuardController(this.cfg.publicClient, s.wallet, this.cfg.account, this.cfg.chain);
   }
 
-  /** Registry views are permissioned: read as any configured role holder. */
-  private reader(): GuardController {
+  /** Registry views are permissioned: read as configured readAs, any signer, or un-gated owner(). */
+  private async reader(): Promise<GuardController> {
     const s = this.cfg.owner ?? this.cfg.agent ?? this.cfg.broadcaster;
-    if (!s) throw new GovernanceError('no signer configured to read as (views are role-gated)');
-    return new GuardController(this.cfg.publicClient, s.wallet, this.cfg.account, this.cfg.chain, s.account.address);
+    if (s) {
+      return new GuardController(this.cfg.publicClient, s.wallet, this.cfg.account, this.cfg.chain, s.account.address);
+    }
+    let readAs = this.cfg.readAs;
+    if (!readAs) {
+      const bare = new GuardController(this.cfg.publicClient, undefined, this.cfg.account, this.cfg.chain);
+      readAs = await sdkCall(() => bare.owner());
+    }
+    return new GuardController(this.cfg.publicClient, undefined, this.cfg.account, this.cfg.chain, readAs);
   }
 
   private dns(role: AgentRole): Hex {
@@ -374,6 +463,74 @@ function pendingTxId(receipt: TransactionReceipt, account: Address): bigint | nu
 }
 
 import { toEventSelector } from 'viem';
+/** Keyless read-only snapshot of the Bloxchain governed Account & BallastPolicyGate. */
+export async function readGovernanceSnapshot(opts: {
+  publicClient: PublicClient;
+  chain: Chain;
+  account: Address;
+  gate: Address;
+  parentName: string;
+  readAs?: Address;
+}): Promise<GovernanceSnapshot> {
+  const bare = new GuardController(opts.publicClient, undefined, opts.account, opts.chain);
+  const owner = await sdkCall(() => bare.owner());
+  const readAs = opts.readAs ?? owner;
+  const gc = new GuardController(opts.publicClient, undefined, opts.account, opts.chain, readAs);
+  const gov = new FleetGovernance({
+    publicClient: opts.publicClient,
+    chain: opts.chain,
+    account: opts.account,
+    gate: opts.gate,
+    parentName: opts.parentName,
+    readAs,
+  });
+  const [broadcasters, timelockSec, fleetAgents, revokeReady, policyReady, pendingIds, rawSetTextSchema, gateResolver] =
+    await Promise.all([
+      sdkCall(() => gc.getBroadcasters()),
+      sdkCall(() => gc.getTimeLockPeriodSec()),
+      sdkCall(() => gc.getAuthorizedWallets(FLEET_AGENT_ROLE)).catch(() => [] as Address[]),
+      flowReadiness(gc, {
+        selector: REVOKE_SELECTOR,
+        targets: [opts.gate],
+        roles: [
+          { role: FLEET_AGENT_ROLE, actions: [TxAction.SIGN_META_REQUEST_AND_APPROVE] },
+          { role: BROADCASTER_ROLE, actions: [TxAction.EXECUTE_META_REQUEST_AND_APPROVE] },
+        ],
+      }),
+      flowReadiness(gc, {
+        selector: SET_POLICY_SELECTOR,
+        targets: [opts.gate],
+        roles: [
+          { role: FLEET_AGENT_ROLE, actions: [TxAction.EXECUTE_TIME_DELAY_REQUEST] },
+          { role: OWNER_ROLE, actions: [TxAction.SIGN_META_APPROVE, TxAction.EXECUTE_TIME_DELAY_APPROVE] },
+          { role: BROADCASTER_ROLE, actions: [TxAction.EXECUTE_META_APPROVE] },
+        ],
+      }),
+      gov.pending(),
+      gc.getFunctionSchema('0xc7279f88' as Hex).then(() => true).catch(() => false),
+      opts.publicClient.readContract({
+        address: opts.gate,
+        abi: ballastPolicyGateAbi,
+        functionName: 'resolver',
+      }).catch(() => null),
+    ]);
+  const pending = await Promise.all(pendingIds.map((id) => gov.describe(id)));
+  return {
+    chainId: opts.chain.id,
+    account: opts.account,
+    gate: opts.gate,
+    gateResolver,
+    owner,
+    broadcasters,
+    timelockSec,
+    fleetAgents,
+    revokeOpen: revokeReady.open,
+    setPolicyOpen: policyReady.open,
+    rawSetTextBlocked: !rawSetTextSchema,
+    pending,
+  };
+}
+
 export const TRANSACTION_EVENT_TOPIC: Hex = toEventSelector(
   'TransactionEvent(uint256,bytes4,uint8,address,address,bytes32,bytes32)',
 );

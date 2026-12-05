@@ -35,11 +35,13 @@ import {
   buildRoleConfigActions,
   createSepoliaContext,
   discoverGateAddress,
+  dnsDecode,
   dnsEncode,
   encodeGuardConfigBatch,
   encodeRoleConfigBatch,
   ensureAccountConfigured,
   readGovernanceEnv,
+  readGovernanceSnapshot,
   resolveSepoliaOfficialCatalog,
 } from '../src/index.js';
 import { FakeBloxchain, makeMockPublicClient, makeMockSigner } from './fakeBloxchain.js';
@@ -438,5 +440,35 @@ describe('chainId guard & env validation', () => {
     }
     expect(caught).toContain('BLOX_OWNER_PRIVATE_KEY');
     expect(caught).not.toContain(badSecret);
+  });
+
+  it('supports keyless readGovernanceSnapshot, dnsDecode, and describe() ensName', async () => {
+    const { fake, publicClient, gov } = setupConfiguredChain();
+    await ensureAccountConfigured({
+      publicClient,
+      chain: sepolia,
+      account: ACCOUNT_ADDR,
+      gate: GATE_ADDR,
+      owner: makeMockSigner(OWNER_KEY, fake.transport()),
+      broadcaster: makeMockSigner(BROADCASTER_KEY, fake.transport()),
+      agentAddress: makeMockSigner(AGENT_KEY, fake.transport()).account.address,
+    });
+    const proposed = await gov.proposePolicyChange({ role: 'planner', active: true, maxUsdPerPlan: 3000 });
+    expect(proposed.status).toBe('PENDING');
+
+    const snap = await readGovernanceSnapshot({
+      publicClient,
+      chain: sepolia,
+      account: ACCOUNT_ADDR,
+      gate: GATE_ADDR,
+      parentName: PARENT_NAME,
+    });
+    expect(snap.revokeOpen).toBe(true);
+    expect(snap.setPolicyOpen).toBe(true);
+    expect(snap.rawSetTextBlocked).toBe(true);
+    expect(snap.pending).toHaveLength(1);
+    expect(snap.pending[0]!.ensName).toBe('planner.ballast.eth');
+    expect(snap.pending[0]!.action).toBe('setPolicy');
+    expect(dnsDecode(dnsEncode('planner.ballast.eth'))).toBe('planner.ballast.eth');
   });
 });

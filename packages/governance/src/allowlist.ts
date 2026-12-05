@@ -234,6 +234,9 @@ export async function mintOrLoadAccount(opts: {
     { from: opts.owner.account.address },
   );
   const receipt = await res.wait();
+  if (receipt.status !== 'success') {
+    throw new GovernanceError(`BasicFactory.cloneBloxDeterministic reverted (${res.hash})`);
+  }
   const mintedAddress = factory.cloneAddressFromReceipt(receipt) ?? predicted;
   return { account: mintedAddress, minted: true, hash: res.hash };
 }
@@ -248,13 +251,14 @@ export async function discoverGateAddress(
   const gc = new GuardController(publicClient, undefined, account, chain, readAs);
   const revokeTargets = await gc.getFunctionWhitelistTargets(REVOKE_SELECTOR);
   const policyTargets = await gc.getFunctionWhitelistTargets(SET_POLICY_SELECTOR);
-  const unique = [...new Set([...revokeTargets, ...policyTargets].map((a) => a.toLowerCase()))];
-  if (unique.length !== 1) {
+  const revokeUnique = [...new Set(revokeTargets.map((a) => a.toLowerCase()))];
+  const policyUnique = [...new Set(policyTargets.map((a) => a.toLowerCase()))];
+  if (revokeUnique.length !== 1 || policyUnique.length !== 1 || revokeUnique[0] !== policyUnique[0]) {
     throw new GovernanceError(
-      `could not uniquely infer BallastPolicyGate from account ${account} whitelist (found ${unique.length} targets); pass BALLAST_GATE_ADDRESS`,
+      `could not uniquely infer BallastPolicyGate from account ${account} whitelist (revoke=${revokeUnique.length}, setPolicy=${policyUnique.length}); pass BALLAST_GATE_ADDRESS`,
     );
   }
-  return revokeTargets[0] ?? policyTargets[0]!;
+  return revokeTargets[0]!;
 }
 
 /** Idempotently configures guard schemas, gate target whitelists, FLEET_AGENT role, and grants. */

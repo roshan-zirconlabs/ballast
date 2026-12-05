@@ -2,7 +2,9 @@ export {
   FleetGovernance,
   GovernanceError,
   TRANSACTION_EVENT_TOPIC,
+  readGovernanceSnapshot,
   type FleetGovernanceConfig,
+  type GovernanceSnapshot,
   type HeldRequest,
   type Outcome,
   type PolicyChange,
@@ -29,7 +31,7 @@ export {
   type Grant,
   type Registration,
 } from './roles.js';
-export { agentName, dnsEncode } from './ens-name.js';
+export { agentName, dnsDecode, dnsEncode } from './ens-name.js';
 export {
   SEPOLIA_CHAIN_ID,
   assertSepoliaChainId,
@@ -37,6 +39,7 @@ export {
   envFileCandidates,
   loadEnvFiles,
   readGovernanceEnv,
+  sepoliaTransport,
   type GovernanceEnv,
   type SepoliaContext,
 } from './config.js';

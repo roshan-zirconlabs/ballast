@@ -721,6 +721,22 @@ export class FakeBloxchain {
     if (decoded.functionName === 'protocolVersion') {
       return encodeFunctionResult({ abi: ACCOUNT_ABI, functionName: 'protocolVersion', result: EngineBlox.VERSION });
     }
+    if (decoded.functionName === 'owner') {
+      const ownerWallets = [...(this.roles.get(OWNER_ROLE.toLowerCase())?.wallets ?? [])] as Address[];
+      return encodeFunctionResult({ abi: ACCOUNT_ABI, functionName: 'owner', result: ownerWallets[0] ?? zeroAddress });
+    }
+    if (decoded.functionName === 'getBroadcasters') {
+      const broadcasters = [...(this.roles.get(BROADCASTER_ROLE.toLowerCase())?.wallets ?? [])] as Address[];
+      return encodeFunctionResult({ abi: ACCOUNT_ABI, functionName: 'getBroadcasters', result: broadcasters });
+    }
+    if (decoded.functionName === 'getTimeLockPeriodSec') {
+      return encodeFunctionResult({ abi: ACCOUNT_ABI, functionName: 'getTimeLockPeriodSec', result: this.timeLockPeriodSec });
+    }
+    if (decoded.functionName === 'getAuthorizedWallets') {
+      const [roleHash] = decoded.args as readonly [Hex];
+      const wallets = [...(this.roles.get(roleHash.toLowerCase())?.wallets ?? [])] as Address[];
+      return encodeFunctionResult({ abi: ACCOUNT_ABI, functionName: 'getAuthorizedWallets', result: wallets });
+    }
     if (decoded.functionName === 'createMetaTxParams') {
       const [handlerContract, handlerSelector, action, deadlineDuration, maxGasPrice, signer] =
         decoded.args as readonly [Address, Hex, TxAction, bigint, bigint, Address];
@@ -883,6 +899,16 @@ export class FakeBloxchain {
             const tx = p[0] as { from?: Address; to?: Address; data?: Hex };
             const blockTag = p[1] as string | undefined;
             if (!tx.to || !tx.data) return '0x';
+            if (tx.to.toLowerCase() === this.gateAddress.toLowerCase()) {
+              const gateDecoded = decodeFunctionData({ abi: ballastPolicyGateAbi, data: tx.data });
+              if (gateDecoded.functionName === 'resolver') {
+                return encodeFunctionResult({
+                  abi: ballastPolicyGateAbi,
+                  functionName: 'resolver',
+                  result: this.gateAddress,
+                });
+              }
+            }
             if (tx.to.toLowerCase() !== this.accountAddress.toLowerCase()) {
               throw new MockRpcError(3, `unexpected eth_call target ${tx.to}`);
             }
