@@ -38,6 +38,26 @@ describe('HederaAuditLog', () => {
     expect(decodeAuditMessage('hello')).toBeNull();
     expect(decodeAuditMessage('{"type":"decision"}')).toBeNull();
   });
+  it('reads history and verifies decision hashes from mirror node', async () => {
+    const hash = 'cd'.repeat(32);
+    const payload = Buffer.from(encodeAuditMessage({ type: 'decision', decisionId: 'd1', hash, verdict: 'convert', obligationId: 'o1' })).toString('base64');
+    const badPayload = Buffer.from('not-ballast').toString('base64');
+    const fetchFn = fakeFetch((url) => {
+      if (url.includes('/messages/9')) return { consensus_timestamp: '1796400001.0', message: payload, sequence_number: 9 };
+      if (url.includes('/messages')) return { messages: [
+        { consensus_timestamp: '1796400000.0', message: badPayload, sequence_number: 8 },
+        { consensus_timestamp: '1796400001.0', message: payload, sequence_number: 9 },
+      ] };
+      return 404;
+    });
+    const mirror = new MirrorClient('https://m', fetchFn);
+    const log = new HederaAuditLog(fakeRunner({}), '0.0.7000');
+    const hist = await log.readHistory(mirror, { limit: 10 });
+    expect(hist).toHaveLength(1);
+    expect(hist[0]!.receipt.sequence).toBe(9);
+    expect((await log.verifyDecision(mirror, { id: 'd1', hash }, 9)).verified).toBe(true);
+    expect((await log.verifyDecision(mirror, { id: 'd1', hash: 'ff'.repeat(32) }, 9)).verified).toBe(false);
+  });
 });
 
 describe('HederaSwapScheduler.schedule', () => {
@@ -103,6 +123,18 @@ describe('HederaSwapScheduler.schedule', () => {
     await expect(capped.schedule(req)).rejects.toThrow(/cap/);
     expect(runner.txs).toHaveLength(0);
   });
+  it('refuses silent long-zero fallback when mirror reports ECDSA account without EVM alias', async () => {
+    const mirror = new MirrorClient('https://m', fakeFetch(() => ({ evm_address: null, key: { _type: 'ECDSA_SECP256K1' } })));
+    const s = new HederaSwapScheduler({ runner: fakeRunner({ scheduleId: '0.0.9001' }), mirror, target, now: () => NOW });
+    await expect(s.schedule(req)).rejects.toThrow(/refusing long-zero/);
+  });
+  it('cancels a pending schedule via ScheduleDeleteTransaction', async () => {
+    const runner = fakeRunner({});
+    const s = new HederaSwapScheduler({ runner, mirror: new MirrorClient('https://m', fakeFetch(() => 404)), target, adminKey, now: () => NOW });
+    const out = await s.cancel('0.0.9001');
+    expect(out.txId).toBe('0.0.1001@1796000000.000000001');
+    expect(runner.txs).toHaveLength(1);
+  });
 });
 
 describe('HederaSwapScheduler.status (mirror node → ExecState)', () => {
@@ -160,11 +192,16 @@ describe('HederaSwapScheduler.status (mirror node → ExecState)', () => {
     expect((await s.status('0.0.9001')).s === 'executed' && (await s.status('0.0.9001') as any).usdcOut).toBe('2500310');
   });
 
-  it('executed with revert → failed with the network result code', async () => {
-    const st = await mk(sched({ executed_timestamp: '1796400000.1' }), [
-      { consensus_timestamp: '1796400000.1', transaction_id: 't', name: 'CONTRACTCALL', result: 'CONTRACT_REVERT_EXECUTED', scheduled: true },
-    ]).status('0.0.9001');
-    expect(st).toEqual({ s: 'failed', reason: 'CONTRACT_REVERT_EXECUTED', scheduleId: '0.0.9001', txId: 't' });
+  it('executed with revert → failed with network result code and EVM revert detail when available', async () => {
+    const fetchFn = fakeFetch((url) => {
+      if (url.includes('/schedules/')) return sched({ executed_timestamp: '1796400000.1' });
+      if (url.includes('/transactions?')) return { transactions: [{ consensus_timestamp: '1796400000.1', transaction_id: 't', name: 'CONTRACTCALL', result: 'CONTRACT_REVERT_EXECUTED', scheduled: true }] };
+      if (url.includes('/contracts/results?')) return { results: [{ result: 'CONTRACT_REVERT_EXECUTED', error_message: 'INSUFFICIENT_OUTPUT_AMOUNT' }] };
+      return 404;
+    });
+    const s = new HederaSwapScheduler({ runner: fakeRunner({}), mirror: new MirrorClient('https://m', fetchFn), target, now: () => NOW });
+    const st = await s.status('0.0.9001');
+    expect(st).toEqual({ s: 'failed', reason: 'CONTRACT_REVERT_EXECUTED: INSUFFICIENT_OUTPUT_AMOUNT', scheduleId: '0.0.9001', txId: 't' });
   });
   it('unknown schedule → failed; just-created (mirror lag) → scheduled', async () => {
     expect((await mk(404).status('0.0.1')).s).toBe('failed');

@@ -83,6 +83,14 @@ function requireNonEmpty(value: string, field: string): string {
   return trimmed;
 }
 
+function requireParamSafe(value: string, field: string): string {
+  const trimmed = requireNonEmpty(value, field);
+  if (/[;=\s]/.test(trimmed)) {
+    throw new Error(`HCS-14 ${field} must not contain ';', '=' or whitespace (got "${trimmed}")`);
+  }
+  return trimmed;
+}
+
 /**
  * Normalizes and serializes HCS-14 canonical agent metadata:
  * - trims all strings, lowercases `registry` and `protocol`
@@ -90,18 +98,18 @@ function requireNonEmpty(value: string, field: string): string {
  * - serializes JSON with lexicographically sorted keys and no whitespace
  */
 export function normalizeHcs14Input(input: Hcs14CanonicalInput): Hcs14CanonicalInput {
-  const registry = requireNonEmpty(input.registry, 'registry').toLowerCase();
+  const registry = requireParamSafe(input.registry, 'registry').toLowerCase();
   const name = requireNonEmpty(input.name, 'name');
   const version = requireNonEmpty(input.version, 'version');
-  const protocol = requireNonEmpty(input.protocol, 'protocol').toLowerCase();
-  const nativeId = requireNonEmpty(input.nativeId, 'nativeId');
+  const protocol = requireParamSafe(input.protocol, 'protocol').toLowerCase();
+  const nativeId = requireParamSafe(input.nativeId, 'nativeId');
 
-  const skills = input.skills.map((s) => {
+  const skills = Array.from(new Set(input.skills.map((s) => {
     if (!Number.isInteger(s) || s < 0 || (s >= 40 && s <= 99)) {
       throw new Error(`HCS-14 invalid skill id: ${s} (must be 0-39 or >=100)`);
     }
     return s;
-  });
+  })));
   skills.sort((a, b) => a - b);
 
   return { registry, name, version, protocol, nativeId, skills };
@@ -130,17 +138,49 @@ export function createHcs14Aid(input: Hcs14CanonicalInput, opts: Hcs14UaidOption
   const digest = createHash('sha384').update(canonicalJson, 'utf8').digest();
   const hash = base58Encode(digest);
 
-  const uid = opts.uid?.trim() || '0';
+  const uid = requireParamSafe(opts.uid?.trim() || '0', 'uid');
   const params = [
     `uid=${uid}`,
     `registry=${normalized.registry}`,
     `proto=${normalized.protocol}`,
     `nativeId=${normalized.nativeId}`,
   ];
-  const domain = opts.domain?.trim();
-  if (domain) params.push(`domain=${domain}`);
+  const domainRaw = opts.domain?.trim();
+  if (domainRaw) params.push(`domain=${requireParamSafe(domainRaw, 'domain')}`);
 
   return `uaid:aid:${hash};${params.join(';')}`;
+}
+
+export interface ParsedHcs14Uaid {
+  hash: string;
+  uid: string;
+  registry?: string;
+  proto?: string;
+  nativeId?: string;
+  domain?: string;
+}
+
+export function parseHcs14Uaid(uaid: string): ParsedHcs14Uaid | null {
+  const trimmed = uaid.trim();
+  if (!trimmed.startsWith('uaid:aid:')) return null;
+  const parts = trimmed.slice('uaid:aid:'.length).split(';');
+  const hash = parts[0]?.trim();
+  if (!hash || !/^[1-9A-HJ-NP-Za-km-z]+$/.test(hash)) return null;
+  const map: Record<string, string> = {};
+  for (const p of parts.slice(1)) {
+    const eq = p.indexOf('=');
+    if (eq <= 0 || eq === p.length - 1) return null;
+    map[p.slice(0, eq)] = p.slice(eq + 1);
+  }
+  if (!map.uid) return null;
+  return { hash, uid: map.uid, registry: map.registry, proto: map.proto, nativeId: map.nativeId, domain: map.domain };
+}
+
+export function verifyHcs14Aid(uaid: string, input: Hcs14CanonicalInput): boolean {
+  const parsed = parseHcs14Uaid(uaid);
+  if (!parsed) return false;
+  const expected = createHcs14Aid(input, { uid: parsed.uid, domain: parsed.domain });
+  return expected === uaid.trim();
 }
 
 /** Builds the HCS-14 `uaid:aid` identity record for a single Ballast agent role. */

@@ -12,7 +12,11 @@ export interface ScheduleSignBuildOptions {
  * Builds the UNSIGNED, frozen ScheduleSign for the web wallet (HashPack via WalletConnect).
  * Build it at click time: a Hedera tx is valid for ~120 s after its valid-start.
  */
+const ENTITY = /^0\.0\.\d+$/;
+
 export function buildScheduleSignTransaction(o: ScheduleSignBuildOptions): ScheduleSignTransaction {
+  if (!ENTITY.test(o.scheduleId)) throw new Error(`invalid scheduleId: ${o.scheduleId}`);
+  if (!ENTITY.test(o.payerAccountId)) throw new Error(`invalid payerAccountId: ${o.payerAccountId}`);
   const nodes = (o.nodeAccountIds ?? ['0.0.3', '0.0.4', '0.0.5']).map((n) => AccountId.fromString(n));
   return new ScheduleSignTransaction()
     .setScheduleId(o.scheduleId)

@@ -1,6 +1,6 @@
 import {
   AccountId, ContractExecuteTransaction, ContractFunctionParameters, ContractId, Hbar, Long,
-  ScheduleCreateTransaction, Timestamp, TokenId, type Key,
+  ScheduleCreateTransaction, ScheduleDeleteTransaction, ScheduleId, Timestamp, TokenId, type Key,
 } from '@hashgraph/sdk';
 import type { ExecState, HcsReceipt, SwapRequest, SwapScheduler } from '@ballast/core';
 import { DEFAULT_SCHEDULE_EXPIRY_SEC } from './constants.js';
@@ -36,7 +36,10 @@ export const DEFAULT_SWAP_GAS = 400_000;
 
 const NO_HCS: HcsReceipt = { topicId: '', sequence: 0, consensusAt: '', txId: '' };
 
-const toLong = (x: bigint) => Long.fromString(x.toString());
+const toLong = (x: bigint) => {
+  if (x < 0n || x > 0x7fff_ffff_ffff_ffffn) throw new Error(`uint exceeds signed 64-bit Long: ${x}`);
+  return Long.fromString(x.toString());
+};
 
 /** The inner contract call: router.swapExactETHForTokens(minOut, [WHBAR, USDC], treasury, deadline) with HBAR value. */
 export function buildSwapCall(req: SwapRequest, t: SwapTarget, gas = DEFAULT_SWAP_GAS): ContractExecuteTransaction {
@@ -61,6 +64,7 @@ export function buildSwapCall(req: SwapRequest, t: SwapTarget, gas = DEFAULT_SWA
 export class HederaSwapScheduler implements SwapScheduler {
   private created = new Map<string, { expiresAt: string }>();
   private receipts = new Map<string, HcsReceipt>();
+  private resolvedAlias: string | null = null;
   private now: () => Date;
 
   constructor(private o: HederaSwapSchedulerOptions) {
@@ -85,9 +89,18 @@ export class HederaSwapScheduler implements SwapScheduler {
 
     // ECDSA-alias accounts must receive at their alias; the long-zero address makes the pool's
     // HTS transfer fail ("Safe token transfer failed!", seen on testnet 2026-12-04).
-    const target = this.o.target.recipientEvm
-      ? this.o.target
-      : { ...this.o.target, recipientEvm: (await this.o.mirror.getEvmAddress(this.o.target.treasuryId)) ?? undefined };
+    let recipientEvm = this.o.target.recipientEvm ?? this.resolvedAlias ?? undefined;
+    if (!recipientEvm) {
+      const info = await this.o.mirror.getAccountInfo(this.o.target.treasuryId);
+      const alias = info?.evm_address?.toLowerCase();
+      if (alias && /^0x[0-9a-f]{40}$/.test(alias)) {
+        recipientEvm = alias;
+        this.resolvedAlias = alias;
+      } else if (info?.key?._type === 'ECDSA_SECP256K1') {
+        throw new Error(`treasury ${this.o.target.treasuryId} is ECDSA but mirror returned no EVM alias (refusing long-zero)`);
+      }
+    }
+    const target = recipientEvm ? { ...this.o.target, recipientEvm } : this.o.target;
 
     const tx = new ScheduleCreateTransaction()
       .setScheduledTransaction(buildSwapCall(req, target, this.o.gas))
@@ -116,9 +129,15 @@ export class HederaSwapScheduler implements SwapScheduler {
 
     if (s.executed_timestamp) {
       const txs = await this.o.mirror.getTransactionsAt(s.executed_timestamp);
-      const t = txs.find((x) => x.scheduled) ?? txs[0];
+      const t = txs.find((x) => x.scheduled && x.name === 'CONTRACTCALL')
+        ?? txs.find((x) => x.scheduled)
+        ?? txs[0];
       if (!t) return { s: 'scheduled', hcs, scheduleId, expiresAt: this.expiry(s) }; // executed but not indexed yet
-      if (t.result !== 'SUCCESS') return { s: 'failed', reason: t.result, scheduleId, txId: t.transaction_id };
+      if (t.result !== 'SUCCESS') {
+        const cr = await this.o.mirror.getContractResultAt(t.consensus_timestamp).catch(() => null);
+        const detail = cr?.error_message ? `${t.result}: ${cr.error_message}` : t.result;
+        return { s: 'failed', reason: detail, scheduleId, txId: t.transaction_id };
+      }
       let usdcOut = this.usdcIn(t.token_transfers ?? []);
       if (usdcOut === '0') usdcOut = await this.usdcFromLogs(s.executed_timestamp);
       return { s: 'executed', hcs, scheduleId, txId: t.transaction_id, usdcOut };
@@ -134,18 +153,28 @@ export class HederaSwapScheduler implements SwapScheduler {
     return new Date(Date.parse(mirrorTsToIso(s.consensus_timestamp)) + DEFAULT_SCHEDULE_EXPIRY_SEC * 1000).toISOString();
   }
 
+  /** Cancel a pending schedule using the operator adminKey (ScheduleDelete). */
+  async cancel(scheduleId: string): Promise<{ txId: string }> {
+    const tx = new ScheduleDeleteTransaction().setScheduleId(ScheduleId.fromString(scheduleId));
+    const { txId } = await this.o.runner.run(tx);
+    this.created.delete(scheduleId);
+    return { txId };
+  }
+
   /** HTS transfers made inside a contract call only show up as ERC-20 Transfer logs. */
   private async usdcFromLogs(timestamp: string): Promise<string> {
     const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
     const token = TokenId.fromString(this.o.target.usdcTokenId).toSolidityAddress().toLowerCase().replace(/^0x/, '');
     const longZero = AccountId.fromString(this.o.target.treasuryId).toSolidityAddress().toLowerCase().replace(/^0x/, '');
-    const alias = (this.o.target.recipientEvm ?? (await this.o.mirror.getEvmAddress(this.o.target.treasuryId)) ?? '')
-      .toLowerCase().replace(/^0x/, '');
+    const resolved = this.o.target.recipientEvm ?? this.resolvedAlias ?? (await this.o.mirror.getEvmAddress(this.o.target.treasuryId));
+    if (resolved) this.resolvedAlias = resolved.toLowerCase();
+    const alias = (resolved ?? '').toLowerCase().replace(/^0x/, '');
     let sum = 0n;
     for (const l of await this.o.mirror.getLogsAt(timestamp)) {
       if (l.address.toLowerCase().replace(/^0x/, '') !== token || l.topics[0]?.toLowerCase() !== TRANSFER) continue;
       const to = (l.topics[2] ?? '').toLowerCase().slice(-40);
-      if (to === longZero || (alias && to === alias)) sum += BigInt(l.data || '0x0');
+      const rawData = l.data && l.data !== '0x' ? l.data : '0x0';
+      if (to === longZero || (alias && to === alias)) sum += BigInt(rawData);
     }
     return sum.toString();
   }

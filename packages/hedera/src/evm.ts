@@ -42,22 +42,27 @@ export function decodeRoundData(hex: string): RoundData {
 }
 export function decodeUintArray(hex: string): bigint[] {
   const w = words(hex);
+  if (w.length < 2) throw new Error('truncated uint[]');
   const offset = Number(w[0]! / 32n);
+  if (!Number.isInteger(offset) || offset < 0 || offset >= w.length) throw new Error('invalid uint[] offset');
   const len = Number(w[offset]!);
-  const out = w.slice(offset + 1, offset + 1 + len);
-  if (out.length !== len) throw new Error('truncated uint[]');
-  return out;
+  if (!Number.isInteger(len) || len < 0 || offset + 1 + len > w.length) throw new Error('truncated uint[]');
+  return w.slice(offset + 1, offset + 1 + len);
 }
 
 export class JsonRpc {
   private id = 0;
   constructor(private url: string, private fetchFn: FetchLike = fetch as unknown as FetchLike) {}
   async ethCall(to: string, data: string): Promise<string> {
-    const res = await this.fetchFn(this.url, {
+    const init: Record<string, unknown> = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: ++this.id, method: 'eth_call', params: [{ to, data }, 'latest'] }),
-    });
+    };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      init.signal = AbortSignal.timeout(10_000);
+    }
+    const res = await this.fetchFn(this.url, init as { method?: string; headers?: Record<string, string>; body?: string });
     if (!res.ok) throw new Error(`json-rpc http ${res.status}`);
     const j = await res.json();
     if (j.error) throw new Error(`json-rpc error: ${j.error.message ?? JSON.stringify(j.error)}`);

@@ -10,6 +10,8 @@ import {
   buildIdentityRegistrationMessage,
   canonicalizeHcs14Input,
   createHcs14Aid,
+  parseHcs14Uaid,
+  verifyHcs14Aid,
 } from '../src/identity.js';
 
 describe('HCS-14 identity', () => {
@@ -117,5 +119,21 @@ describe('HCS-14 identity', () => {
     const encoded = encodeAuditMessage(msg as unknown as AuditMessage);
     expect(Buffer.byteLength(encoded, 'utf8')).toBeLessThanOrEqual(HCS_MAX_BYTES);
     expect(JSON.parse(encoded)).toMatchObject({ app: 'ballast', v: 1, type: 'identity', standard: 'hcs-14' });
+  });
+
+  it('deduplicates skills, rejects delimiters in UAID params, and verifies parsed UAIDs', () => {
+    const dedup = canonicalizeHcs14Input({
+      registry: 'hol', name: 'bot', version: '1.0.0', protocol: 'hcs-10', nativeId: 'hedera:testnet:0.0.1', skills: [5, 1, 5],
+    });
+    expect(dedup).toContain('"skills":[1,5]');
+    expect(() => createHcs14Aid({
+      registry: 'hol', name: 'bot', version: '1.0.0', protocol: 'hcs-10', nativeId: 'hedera:testnet:0.0.1', skills: [],
+    }, { uid: 'a;evil=1' })).toThrow(/uid/);
+
+    const [planner] = buildBallastIdentities({ operatorId: '0.0.11727646', domain: 'planner.ballast.eth' });
+    const parsed = parseHcs14Uaid(planner!.uaid);
+    expect(parsed).toMatchObject({ uid: 'reader', domain: 'planner.ballast.eth', registry: 'hol' });
+    expect(verifyHcs14Aid(planner!.uaid, planner!.canonicalInput)).toBe(true);
+    expect(verifyHcs14Aid(planner!.uaid, { ...planner!.canonicalInput, version: '9.9.9' })).toBe(false);
   });
 });
