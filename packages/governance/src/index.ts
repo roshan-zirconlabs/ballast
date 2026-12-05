@@ -3,6 +3,7 @@ export {
   GovernanceError,
   TRANSACTION_EVENT_TOPIC,
   readGovernanceSnapshot,
+  readSepoliaGovernanceSnapshot,
   type FleetGovernanceConfig,
   type GovernanceSnapshot,
   type HeldRequest,

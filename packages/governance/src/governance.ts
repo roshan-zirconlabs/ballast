@@ -11,8 +11,10 @@
  * A mined receipt is not a result: inner status is read from the account's TransactionEvent logs.
  */
 import {
+  createPublicClient,
   decodeFunctionData,
   encodeFunctionData,
+  getAddress,
   type Address,
   type Chain,
   type Hex,
@@ -21,6 +23,7 @@ import {
   type TransactionReceipt,
   type WalletClient,
 } from 'viem';
+import { sepolia } from 'viem/chains';
 import {
   ALL_ERROR_ABI,
   GuardController,
@@ -38,6 +41,7 @@ import {
 } from '@bloxchain/sdk';
 import type { AgentRole } from '@ballast/core';
 import { ballastPolicyGateAbi } from './generated/contracts.js';
+import { sepoliaTransport } from './config.js';
 import { agentName, dnsDecode, dnsEncode } from './ens-name.js';
 import {
   BROADCASTER_ROLE,
@@ -529,6 +533,23 @@ export async function readGovernanceSnapshot(opts: {
     rawSetTextBlocked: !rawSetTextSchema,
     pending,
   };
+}
+
+/** Convenience wrapper for read-only Sepolia governance snapshot given RPC URL + addresses. */
+export async function readSepoliaGovernanceSnapshot(opts: {
+  rpcUrl: string;
+  account: string;
+  gate: string;
+  parentName: string;
+}): Promise<GovernanceSnapshot> {
+  const publicClient = createPublicClient({ chain: sepolia, transport: sepoliaTransport(opts.rpcUrl) });
+  return readGovernanceSnapshot({
+    publicClient,
+    chain: sepolia,
+    account: getAddress(opts.account),
+    gate: getAddress(opts.gate),
+    parentName: opts.parentName,
+  });
 }
 
 export const TRANSACTION_EVENT_TOPIC: Hex = toEventSelector(

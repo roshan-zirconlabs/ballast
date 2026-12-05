@@ -29,6 +29,9 @@ importers:
       '@ballast/ens':
         specifier: workspace:*
         version: link:../../packages/ens
+      '@ballast/governance':
+        specifier: workspace:*
+        version: link:../../packages/governance
       '@ballast/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
@@ -5162,7 +5165,7 @@ snapshots:
 
   '@scure/bip32@1.7.0':
     dependencies:
-      '@noble/curves': 1.9.1
+      '@noble/curves': 1.9.7
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
 
