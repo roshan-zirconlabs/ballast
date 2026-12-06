@@ -3,7 +3,8 @@
 ## Links
 - Live demo (mock mode, no keys, nothing touches a chain): https://ballast-treasury.vercel.app
 - GitHub repo: https://github.com/roshan-zirconlabs/ballast
-- Partner-prize slides: `docs/slides.html` (interactive 16:9 deck, Print → Save as PDF) and `docs/SLIDES.md`
+- In-app interactive presentation & script: `/slides` (alias `/demo`) inside the web app + `docs/SCRIPT.md`
+- Standalone deck / PDF export: `docs/slides.html` (interactive 16:9 deck, Print → Save as PDF) and `docs/SLIDES.md`
 - Hedera testnet proof: schedule [0.0.11730623](https://hashscan.io/testnet/schedule/0.0.11730623),
   swap [tx](https://hashscan.io/testnet/transaction/0.0.11727646-1796398240-990307990),
   audit topic [0.0.11727647](https://hashscan.io/testnet/topic/0.0.11727647) (decision seq 25, result seq 30,

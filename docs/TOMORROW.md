@@ -23,9 +23,11 @@ after judging. Use the Sepolia app, not app.ens.domains (mainnet): our names are
 
 Pushed to `https://github.com/roshan-zirconlabs/ballast` (`git remote -v` configured; `.env.local`, `.vercel`, `briefs/`, `packages/ens/.env.agents` are git-ignored; `.dai-keys` has names only).
 
-## 1b. Partner-prize slides — READY
+## 1b. Partner-prize slides & script — READY
 
-Open `docs/slides.html` in Chrome (`16:9` interactive deck covering Hedera *Smartest DeFi Agent*, ENS *ENSv2 AI Integration*, and ParticleCS *Bloxchain* Allowed-vs-Rejected proofs) and click **Save PDF** (`Cmd+P`) if attaching a slide deck PDF to ETHGlobal. Markdown version: `docs/SLIDES.md`.
+- **Inside the app:** open `http://localhost:3100/slides` (or `/demo`, or click **Pitch deck** in the top nav) for the animated 6-slide presentation with live scenario playback, built-in teleprompter (`S` key), and 1-click transition to `/`.
+- **Full presenter script:** `docs/SCRIPT.md` (matches the in-app teleprompter and includes live `/` walkthrough cues).
+- **Standalone / PDF export:** `docs/slides.html` (click **Save PDF** / `Cmd+P`) and `docs/SLIDES.md`.
 
 ## 2. Before recording (5 min)
 
