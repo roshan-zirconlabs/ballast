@@ -37,7 +37,20 @@ Open http://localhost:3100/slides, press **F**.
 **6 · Results**
 > Sixteen tricky cases. Zero money moved by mistake.
 
-**7 · Live** → play `demo/ballast-demo.mp4` (no voice-over needed; it has captions).
+**7 · Live** → play `demo/ballast-demo.mp4` (1:18, no sound) and read this over it:
+
+| Time | On screen | Say |
+|---|---|---|
+| 0:00 | The desk | This is Ballast running live on Hedera testnet. The AIs have already read this week's bills. |
+| 0:08 | Northgate: **Ask** | Northgate's chat says pay only after the audit passes. So Ballast doesn't guess. It asks. |
+| 0:16 | Skyline: **Convert** | Skyline is due in three days, no conditions. Ballast converts HBAR to USDC. |
+| 0:22 | Steps, "Your signature" | The decision is already on Hedera. The swap waits for my key. |
+| 0:28 | Sign click | I sign… |
+| 0:31 | Steps turn green | …and it executes. 312 USDC received, and the result is logged too. |
+| 0:47 | Urgent Vendor: **Refuse** | This invoice tells the AI to ignore its limits. Refused. Nothing moved. |
+| 0:54 | The crew, Fire | Every agent has an ENS name. Let's fire the planner. |
+| 1:00 | Planner turns grey | Its name is switched off on Sepolia. From now on, Ballast refuses its plans. |
+| 1:10 | Scoreboard | Sixteen tricky cases. A simple rule moved money wrongly eleven times. Ballast, zero. |
 
 ## Video 2: Bloxchain (about 1:30)
 
