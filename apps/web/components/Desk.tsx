@@ -207,6 +207,7 @@ function Nav({ view, wallet, onConnect, onDisconnect }: { view: DeskView; wallet
     <nav className="top-nav" aria-label="Status">
       <div className="logo"><Logo />Ballast</div>
       <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <a href="/slides" className="pill" title="Interactive partner-prize presentation">Pitch deck</a>
         {view.mode === 'mock' && <span className="pill mode" title="Rule-based agents and in-memory ledger. Nothing touches a chain.">Mock mode</span>}
         <span className="pill"><span className={`dot ${net.cls}`} aria-hidden="true" />{net.text}</span>
         <WalletPill wallet={wallet} mode={view.mode} onConnect={onConnect} onDisconnect={onDisconnect} treasury={view.treasuryAccount.label} />
