@@ -135,6 +135,51 @@ function isLive(e: ExecRecord | undefined) {
   return !!e && (e.state.s === 'scheduled' || e.state.s === 'awaiting_signature' || e.state.s === 'executed');
 }
 
+/**
+ * A bill's identity across re-reads. The reader's obligation ids are chosen by the model and can change
+ * between runs ("obl-sh-88" → "obl-inv-sh-88"), so the paid/pending guard must not rely on them.
+ * Key: the invoice-like documents it was read from, plus the amount.
+ */
+export function billKey(o: Obligation, docs: SourceDoc[]): string {
+  const kind = new Map(docs.map((d) => [d.id, d.kind]));
+  const all = [...new Set(o.evidence.map((e) => e.sourceId))];
+  const bills = all.filter((id) => kind.get(id) !== 'chat' && kind.get(id) !== 'confirmation');
+  return `${(bills.length ? bills : all).sort().join(',')}|${o.amountUsd}`;
+}
+
+/**
+ * After a re-read, move every executed or still-live swap onto the bill's new id, so the bill is never
+ * decided (or paid) a second time. Returns how many records moved.
+ */
+export function carryOverExecutions(
+  prev: Obligation[],
+  next: Obligation[],
+  docs: SourceDoc[],
+  maps: Pick<Store, 'execs' | 'plans' | 'provenance' | 'tokens'>,
+): number {
+  const byKey = new Map<string, Obligation>();
+  for (const p of prev) {
+    const ex = maps.execs.get(p.id);
+    if (ex && isLive(ex)) byKey.set(billKey(p, docs), p);
+  }
+  let moved = 0;
+  for (const o of next) {
+    const old = byKey.get(billKey(o, docs));
+    if (!old || old.id === o.id || maps.execs.has(o.id)) continue;
+    const ex = maps.execs.get(old.id)!;
+    maps.execs.set(o.id, ex);
+    const plan = maps.plans.get(old.id);
+    if (plan) maps.plans.set(o.id, plan);
+    const prov = maps.provenance.get(old.id);
+    if (prov) maps.provenance.set(o.id, prov);
+    const tok = maps.tokens.get(old.id);
+    if (tok !== undefined) maps.tokens.set(o.id, tok);
+    if (ex.state.s === 'executed') o.status = 'paid';
+    moved++;
+  }
+  return moved;
+}
+
 async function loadPolicies(s: Store) {
   try {
     for (const r of ROLES) s.policies[r] = await s.ports.policies.get(r);
@@ -159,11 +204,13 @@ async function run(s: Store): Promise<void> {
     s.errors.rpc = msg(e);
   }
 
+  const before = s.obligations;
   if (s.policies.reader?.status !== 'active') {
     s.errors.agents = 'reader.ballast.eth is not active, so no documents were read. The queue shows the last read.';
   } else {
     try {
       s.obligations = await s.ports.reader.read(s.docs, day);
+      carryOverExecutions(before, s.obligations, s.docs, s);
       s.readerModel = s.ports.mode === 'mock' ? 'mock' : (s.ports.llms?.reader.id ?? 'unknown');
       s.errors.agents = null;
     } catch (e) {
