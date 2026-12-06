@@ -18,6 +18,17 @@ To verify a production build in live mode (no keys required at build time):
 BALLAST_MODE=live pnpm --filter @ballast/web build
 ```
 
+## Deploying on Vercel (GitHub integration)
+
+Because this is a `pnpm` monorepo whose Next.js app lives in `apps/web`, configure the Vercel project with:
+
+- **Framework Preset:** `Next.js`
+- **Root Directory:** `apps/web` (with *Include files outside the Root Directory* enabled so workspace packages and `packages/agents/eval/results.json` trace cleanly)
+- **Install Command:** `pnpm install --frozen-lockfile`
+- **Build Command:** `pnpm build`
+- **Output Directory:** Next.js default (`.next`)
+- **Environment:** leave `BALLAST_MODE` unset (or `mock`) for the public demo so no private keys sit on the server.
+
 ## Environment variables (by name)
 
 ### Mode and server guards
