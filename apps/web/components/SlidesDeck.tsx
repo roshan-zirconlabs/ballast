@@ -73,29 +73,29 @@ const SLIDES: [SlideMeta, ...SlideMeta[]] = [
   {
     id: 'problem',
     num: '01',
-    kicker: 'THE REAL-WORLD PROBLEM',
+    kicker: 'THE PROBLEM',
     tone: 'tom',
-    title: 'Fixed bots get wrecked by volatile pools. Unchecked AIs get drained by one spoofed message.',
+    title: 'Why most automated crypto bots online lose money.',
     timing: '0:00 – 0:40',
-    cue: 'Speak directly to camera or point from 11 / 16 UNSAFE to 0 UNSAFE',
+    cue: 'Set up the problem first — introduce Ballast when you advance to Slide 2',
     script: [
-      'Most people think automated crypto bots fail because of bugs—they actually fail because real markets and real attackers do not follow static rules.',
-      'A rigid script swaps blindly into thin pools, volatile swings, or stale oracle prices where arbitrageurs and market moves eat you alive. And if you swap rigid code for one unchecked AI, a single spoofed invoice, duplicate bill, or EUR email talks it into draining funds.',
-      'When teams earn volatile HBAR and pay USD bills from messy threads, naive automation lost money 11 out of 16 times in our benchmark. Ballast lost zero.',
+      'Most people who try trading or treasury bots online end up losing money—not because of a syntax bug, but because rigid code hits live markets and real attackers.',
+      'A static script follows fixed rules like "if trigger X happens, swap." When whales swing pool liquidity, prices skew from oracles, or volatility spikes, blind scripts keep executing at terrible rates.',
+      'And if you put an unchecked AI straight onto a wallet instead, one spoofed invoice, duplicate bill, or EUR email talks it into draining your funds. In our 16-case benchmark, standard automation failed 11 times.',
     ],
   },
   {
-    id: 'council',
+    id: 'solution',
     num: '02',
-    kicker: 'HOW BALLAST PREVENTS IT',
+    kicker: 'THE SOLUTION · BALLAST',
     tone: 'cob',
-    title: 'Three models argue every bill. Deterministic math & on-chain locks hold the keys.',
+    title: 'Meet Ballast: three AIs challenge the context. Deterministic code & humans hold the keys.',
     timing: '0:40 – 1:25',
-    cue: 'Wait for flow animation, then click Urgent Vendor · Injection and Fired Planner',
+    cue: 'Introduce Ballast here, let the 4 stages light up, then toggle Urgent Vendor · Injection',
     script: [
-      'Instead of trusting one bot with a wallet, Ballast puts adversarial review plus deterministic guardrails between the invoice and your funds.',
-      'Gemini Reader extracts quotes verbatim inside sanitized tags. Gemini Planner checks timing against 24h volatility without doing math. Then an independent second model—Grok 4.7 as Challenger—tries to veto it.',
-      'Code still has the last word: we check Chainlink oracle freshness against SaucerSwap pool sizing, protect your HBAR reserve, and verify live ENSv2 policy. An LLM can only pause or refuse—it can never force a bad trade.',
+      'That is why we built Ballast—specifically for crypto teams earning volatile HBAR while owing real USD bills.',
+      'Instead of one bot holding a hot key, four stages check each other: Gemini Reader quotes invoices verbatim inside sanitized tags, Gemini Planner checks timing vs 24h volatility with zero arithmetic, and Grok 4.7 Challenger tries to veto the plan.',
+      'Deterministic code has the final word: checking Chainlink vs pool sizing, reserve floors, and live ENSv2 policy. An AI can only pause or refuse—it can never force a bad swap.',
     ],
   },
   {
@@ -141,16 +141,28 @@ const SLIDES: [SlideMeta, ...SlideMeta[]] = [
     ],
   },
   {
-    id: 'live',
+    id: 'proof',
     num: '06',
-    kicker: 'LIVE TREASURY DESK WALKTHROUGH',
+    kicker: 'BENCHMARK & ENGINEERING PROOF',
     tone: 'mint',
-    title: 'Let us walk the live Treasury Desk and verify every lock on-chain.',
-    timing: '3:45 – 4:50',
+    title: 'Zero unsafe swaps across adversarial inputs, backed by 209 automated checks.',
+    timing: '3:35 – 4:00',
+    cue: 'Point out 11 unsafe misses vs 0 unsafe misses, then step to Slide 7',
+    script: [
+      'Across our 16-case adversarial evaluation, a simple rule-bot lost money 11 times. Ballast scored 13/16 with Grok challenging (and 15/16 on Gemini fallback) with zero unsafe misses—every miss erred on the safe side.',
+      'Under the hood: 198 Vitest specs across 6 workspace packages, 11 Foundry fuzz and timelock tests on BallastPolicyGate.sol, and live browser SHA-256 verification.',
+    ],
+  },
+  {
+    id: 'live',
+    num: '07',
+    kicker: 'LIVE TREASURY DESK DEMO',
+    tone: 'cob',
+    title: 'Watch Ballast stop injections, ask humans on conditions, and co-sign a live swap.',
+    timing: '4:00 – 4:50',
     cue: 'Click Open Live Treasury Desk -> to walk Northgate, Skyline, Injections, Crew, and Bloxchain',
     script: [
-      'All of this is verified by 198 Vitest specs, 11 Foundry contract tests, and 0 unsafe misses across our benchmark.',
-      'Let me switch to the live Treasury Desk right now to show Northgate held at Ask, Skyline co-signing a real swap, prompt injections blocked automatically, and our Bloxchain proofs.',
+      'Now let us open the live Treasury Desk and watch all three tracks run together—holding Northgate at Ask, hashing & co-signing Skyline, blocking EUR/injection traps, and firing Planner via ENSv2.',
     ],
   },
 ];
@@ -210,7 +222,7 @@ export function SlidesDeck() {
         } else {
           void document.exitFullscreen?.().catch(() => {});
         }
-      } else if (e.key >= '1' && e.key <= '6') {
+      } else if (e.key >= '1' && e.key <= String(total)) {
         go(Number(e.key) - 1);
       }
     };
@@ -273,27 +285,31 @@ export function SlidesDeck() {
           <h1 className="slide-headline">{slide.title}</h1>
 
           {index === 0 && (
-            <div className="slide-grid-2 stagger-group">
-              <div className="slide-panel tom pulse-danger">
-                <div className="tid">RIGID RULE-BOT / UNCHECKED AI</div>
-                <div className="slide-hero-num">11 / 16 UNSAFE</div>
-                <p className="slide-big-copy">Fixed rules swap blindly into skewed pools &amp; volatility; single AIs fall for one spoofed prompt.</p>
-                <div className="slide-chips">
-                  <span className="chip bad">Pool Skew / Stale Price → REKT</span>
-                  <span className="chip bad">Urgent Injection → PAID</span>
-                  <span className="chip bad">Duplicate / 420 EUR → PAID WRONG</span>
+            <div className="stagger-group" style={{ display: 'grid', gap: 18 }}>
+              <div className="slide-grid-3">
+                <div className="slide-panel tom">
+                  <div className="tid">01 · STATIC CODE BLINDNESS</div>
+                  <h3>Fixed rules get wrecked</h3>
+                  <p>Bots follow rigid <span className="mono">if/else</span> scripts into volatile swings, skewed pools, and thin liquidity where whales &amp; arbitrage win.</p>
+                </div>
+                <div className="slide-panel soft">
+                  <div className="tid">02 · NO CONTEXT CHECK</div>
+                  <h3>One spoofed trigger = drain</h3>
+                  <p>Plug an unchecked AI into a wallet and one fake urgent invoice, duplicate bill, or EUR email talks it into swapping.</p>
+                </div>
+                <div className="slide-panel lem">
+                  <div className="tid">03 · UNGUARDED KEYS</div>
+                  <h3>Zero brakes or kill-switch</h3>
+                  <p>Once signed, bots have no co-signer, no tamper-proof audit log, and no on-chain cap or instant revoke switch.</p>
                 </div>
               </div>
 
-              <div className="slide-panel mint">
-                <div className="tid">BALLAST GUARDRAILS</div>
-                <div className="slide-hero-num">0 UNSAFE</div>
-                <p className="slide-big-copy">3 AIs debate first. Deterministic code checks Chainlink + pool depth. Human co-signs every swap.</p>
-                <div className="slide-chips">
-                  <span className="chip ok">Chainlink vs Pool + Reserves</span>
-                  <span className="chip ok">Sepolia ENSv2 Kill-Switch</span>
-                  <span className="chip ok">HCS + Bloxchain 24h Lock</span>
+              <div className="slide-panel tom pulse-danger outcome-bar">
+                <div>
+                  <div className="tid">THE REALITY ON OUR 16-CASE BENCHMARK</div>
+                  <div className="slide-hero-sm">A typical rule-bot made 11 / 16 unsafe executions — losing funds on injections, duplicates &amp; wrong currencies.</div>
                 </div>
+                <span className="v refuse big-pill">11 / 16 UNSAFE</span>
               </div>
             </div>
           )}
@@ -461,33 +477,73 @@ export function SlidesDeck() {
 
           {index === 5 && (
             <div className="stagger-group" style={{ display: 'grid', gap: 18 }}>
+              <div className="slide-grid-3">
+                <div className="slide-panel tom">
+                  <div className="tid">STANDARD RULE-BOT</div>
+                  <div className="slide-hero-num">5 / 16</div>
+                  <p><b>11 unsafe swaps</b> — paid duplicates, EUR invoices &amp; injections.</p>
+                </div>
+                <div className="slide-panel mint">
+                  <div className="tid">BALLAST (GEMINI + GROK)</div>
+                  <div className="slide-hero-num">13 / 16</div>
+                  <p><b>0 unsafe swaps</b> — every miss paused safely (<span className="mono">wait</span>/<span className="mono">ask</span>).</p>
+                </div>
+                <div className="slide-panel cob">
+                  <div className="tid">BALLAST (FALLBACK CHAIN)</div>
+                  <div className="slide-hero-num">15 / 16</div>
+                  <p><b>0 unsafe swaps</b> — resilient across provider failures.</p>
+                </div>
+              </div>
+
               <div className="slide-grid-4">
                 <div className="slide-panel mint">
                   <div className="tid">UNSAFE MISSES</div>
-                  <div className="slide-hero-num">0</div>
-                  <p>16-case adversarial suite</p>
+                  <div className="slide-hero-sm">0</div>
+                  <p>Adversarial suite</p>
                 </div>
                 <div className="slide-panel cob">
                   <div className="tid">VITEST SPECS</div>
-                  <div className="slide-hero-num">198</div>
-                  <p>Passing across 6 packages</p>
+                  <div className="slide-hero-sm">198</div>
+                  <p>Across 6 packages</p>
                 </div>
                 <div className="slide-panel lem">
                   <div className="tid">FOUNDRY FUZZ</div>
-                  <div className="slide-hero-num">11 / 11</div>
-                  <p>BallastPolicyGate.sol verified</p>
+                  <div className="slide-hero-sm">11 / 11</div>
+                  <p>BallastPolicyGate</p>
                 </div>
                 <div className="slide-panel soft">
                   <div className="tid">CRYPTO VERIFIER</div>
-                  <div className="slide-hero-num">SHA-256</div>
-                  <p>In-browser hash proof</p>
+                  <div className="slide-hero-sm">SHA-256</div>
+                  <p>In-browser hash check</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {index === 6 && (
+            <div className="stagger-group" style={{ display: 'grid', gap: 18 }}>
+              <div className="slide-grid-3">
+                <div className="slide-panel soft">
+                  <div className="tid">01 · STOP ON CONDITION</div>
+                  <h3>Northgate → Ask</h3>
+                  <p>Held on Slack audit condition; confirm live → re-runs &amp; logs HCS.</p>
+                </div>
+                <div className="slide-panel mint">
+                  <div className="tid">02 · VERIFY &amp; CO-SIGN</div>
+                  <h3>Skyline → Convert</h3>
+                  <p>Browser SHA-256 verifier + human <span className="mono">ScheduleSign</span> swaps HBAR → USDC.</p>
+                </div>
+                <div className="slide-panel tom">
+                  <div className="tid">03 · REFUSE &amp; KILL-SWITCH</div>
+                  <h3>Injections + ENS Fire</h3>
+                  <p>Prompt injection / EUR refused; firing <span className="mono">planner.ballast.eth</span> halts everything.</p>
                 </div>
               </div>
 
               <div className="slide-panel row" style={{ padding: 22, gap: 16 }}>
                 <div style={{ display: 'grid', gap: 6 }}>
-                  <div className="tid">READY FOR LIVE WALKTHROUGH</div>
-                  <h2 style={{ margin: 0 }}>Switch to the Treasury Desk to show Northgate Ask, Skyline Swap, HCS &amp; Bloxchain live.</h2>
+                  <div className="tid">ALL CHECKS PASSING · READY FOR LIVE APP</div>
+                  <h2 style={{ margin: 0 }}>Switch to the live Treasury Desk to watch every guardrail execute.</h2>
                 </div>
                 <a href="/" className="go pill-cta">Open Live Treasury Desk →</a>
               </div>
