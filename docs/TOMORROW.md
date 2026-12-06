@@ -27,7 +27,7 @@ Pushed to `https://github.com/roshan-zirconlabs/ballast` (`git remote -v` config
 
 - **Inside the app:** open `http://localhost:3100/slides` (or `/demo`, or click **Pitch deck** in the top nav) for the animated 6-slide presentation with live scenario playback, built-in teleprompter (`S` key), and 1-click transition to `/`.
 - **Full presenter script:** `docs/SCRIPT.md` (matches the in-app teleprompter and includes live `/` walkthrough cues).
-- **Standalone / PDF export:** `docs/slides.html` (click **Save PDF** / `Cmd+P`) and `docs/SLIDES.md`.
+- **Deck / PDF export:** `/slides` in the app, **Save PDF** button.
 
 ## 2. Before recording (5 min)
 

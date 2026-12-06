@@ -4,7 +4,7 @@
 - Live demo (mock mode, no keys, nothing touches a chain): https://ballast-treasury.vercel.app
 - GitHub repo: https://github.com/roshan-zirconlabs/ballast
 - In-app interactive presentation & script: `/slides` (alias `/demo`) inside the web app + `docs/SCRIPT.md`
-- Standalone deck / PDF export: `docs/slides.html` (interactive 16:9 deck, Print → Save as PDF) and `docs/SLIDES.md`
+- Deck: `/slides` in the app (Save PDF exports it); script: `docs/SCRIPT.md`
 - Hedera testnet proof: schedule [0.0.11730623](https://hashscan.io/testnet/schedule/0.0.11730623),
   swap [tx](https://hashscan.io/testnet/transaction/0.0.11727646-1796398240-990307990),
   audit topic [0.0.11727647](https://hashscan.io/testnet/topic/0.0.11727647) (decision seq 25, result seq 30,
@@ -57,7 +57,7 @@ through), `demo:rejected` (outside policy, rejected on-chain), show both txs on 
 ## Checklist
 - [x] Fund Sepolia wallets, register parent name, run ENS `register` and Bloxchain `deploy`/demos
 - [x] Push public GitHub repo (`https://github.com/roshan-zirconlabs/ballast`)
-- [x] Prepare partner-prize pitch deck (`docs/slides.html` / `docs/SLIDES.md`) & copy-paste `docs/FORM_ANSWERS.md`
+- [x] Prepare partner-prize pitch deck (`/slides`) & copy-paste `docs/FORM_ANSWERS.md`
 - [ ] Re-hire `planner.ballast.eth` (currently `REVOKED` from `2026-12-05T12:45:50Z`) before recording videos
 - [ ] Record videos (two)
 - [ ] ETHGlobal submission form: description, how it's made, repo, demo link, slides PDF, videos

@@ -1,102 +1,156 @@
-# Ballast — Founder Recording Script & Live Demo Playbook
+# Ballast: recording script
 
-Open **`http://localhost:3100/slides`** (or `/demo`) to present, press **`S`** anytime for on-screen cue cards, **`←` / `→`** to advance, **`F`** for fullscreen, and click **Open Live Treasury Desk →** on Slide 7 to transition straight into `/`.
+Two videos. Talk about what Ballast does for a team, not how it is built. The judges can read the README
+for the technical detail; the video should make them want to.
+
+Rules for the voice-over:
+- One idea per sentence. Say it the way you would explain it to a friend who runs a small company.
+- Say "Hedera", "ENS" and "Bloxchain" when you are on their slide. Skip API names, standard numbers and
+  error codes; they are on screen if anyone wants them.
+- Let the screen show proof. Don't read out links or IDs.
 
 ---
 
-## Before You Hit Record (2-Min Pre-Flight)
+## Before you hit record (5 min)
 
-1. **Make sure `planner.ballast.eth` is `ACTIVE` on Sepolia** *(it was left `REVOKED` earlier)*:
+1. **Check that the planner is ACTIVE.** If it says REVOKED, the live app refuses every bill.
    ```bash
-   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/ens hire planner
    bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/ens show
    ```
-   Confirm `planner.ballast.eth: ACTIVE` (`maxUsdPerPlan: 2000`).
-2. **Verify the live local app is running (`http://localhost:3100`):**
-   If you just re-hired the planner, click **Refresh** in the top bar on `http://localhost:3100/` (or restart the server with `BALLAST_MODE=live BALLAST_DEMO_SIGNER=1 bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/web dev`) so Skyline shows `convert` again.
-3. **Open 4 browser tabs side-by-side:**
-   - Tab 1: `http://localhost:3100/slides` (start recording here!)
-   - Tab 2: `https://hashscan.io/testnet/topic/0.0.11727647`
-   - Tab 3: `https://sepolia.app.ens.domains/planner.ballast.eth`
-   - Tab 4: `https://sepolia.etherscan.io/address/0x3984D5EA05883df7b1C0Dd3DD290632F5072152B`
-
----
-
-## Video 1 — Main + Hedera + ENSv2 Demo (`≤ 4:50`)
-
-### Slide 01 · Why Most Bots Online Lose Money (`0:00 – 0:40`)
-**On screen:** Pure problem slide (no Ballast spoiler yet) — point through cards `01 → 02 → 03` and **`11 / 16 UNSAFE`**.
-
-> "Most people who try trading or treasury bots online end up losing money—not because of a typo in the code, but because static scripts meet live markets and real attackers.
->
-> A static `if/else` bot blindly obeys fixed rules: when whales swing pool liquidity, prices skew from oracles, or volatility spikes, rigid code keeps swapping at terrible prices. And if you replace rigid scripts with an unchecked AI connected straight to your wallet, one spoofed urgent invoice, duplicate bill, or foreign-currency email talks it into draining your funds. In our 16-case benchmark, standard automation failed **11 times**."
-
----
-
-### Slide 02 · Meet Ballast: Solution + Animated Council (`0:40 – 1:25`)
-**On screen:** Wait for the 4 stages (`01 → 04`) to animate, then click **`Urgent Vendor · Injection`** and **`Fired Planner (ENSv2)`**.
-
-> "That's why we built **Ballast**—specifically for teams earning volatile HBAR while owing recurring USD bills across messy chats and invoices.
->
-> Instead of trusting one bot with a wallet key, four stages check each other:
-> 1. **Gemini Reader** extracts claims verbatim inside sanitized document delimiters.
-> 2. **Gemini Planner** weighs due dates against 24h volatility—with zero arithmetic power.
-> 3. **Grok 4.7 Challenger** takes the adversarial view and tries to veto it.
-> 4. **Deterministic TypeScript code** has the last word: checking Chainlink vs SaucerSwap pool sizing, reserve floors, and live ENSv2 permissions. An AI can only pause or refuse—it can never force a bad swap."
-
----
-
-### Slide 03 · Hedera Partner Track — *Smartest DeFi Agent* (`1:25 – 2:15`)
-**On screen:** Slide 03 — point to HCS-first, two-key Schedule Service, Chainlink/Pool split, and `312.83 USDC` proof.
-
-> "On Hedera, we anchor every decision JSON (SHA-256) to HCS topic `0.0.11727647` **before** any swap exists, and rehydrate from Mirror Node on boot.
->
-> Agents never move treasury HBAR alone: converts submit a Hedera Scheduled Transaction (`ScheduleCreate`) calling SaucerSwap V1 that sits frozen at `awaiting_signature` until a human co-signs (`ScheduleSign`). We decide timing via Chainlink, size at SaucerSwap `getAmountsOut`, route output to the ECDSA EVM alias, auto-cancel open swaps via `ScheduleDelete` on revocation, publish HCS-14 UAIDs, and expose `/.well-known/ucp`."
-
----
-
-### Slide 04 · ENS Partner Track — *Best Integration with ENSv2* (`2:15 – 2:55`)
-**On screen:** Slide 04 — point to `ballast.eth` subtree (`reader`, `challenger`, `planner`) and `HCS seq 41`.
-
-> "Nothing about permissions is hardcoded. We registered `ballast.eth` on Sepolia via ENSv2 commit-reveal and issued `reader`, `challenger`, and `planner` subnames—each with an isolated `PermissionedResolver`, ENSIP-26 endpoints, and ENSIP-28 Hedera ownership consent read fresh on every run. Flipping `planner.ballast.eth` to `revoked` turns even a clean swap agreed by both Gemini and Grok into an instant refusal (`HCS seq 41`)."
-
----
-
-### Slide 05 · ParticleCS Bloxchain Track (`2:55 – 3:35`)
-**On screen:** Slide 05 — sweep cursor from green **Allowed** column to red **Rejected On-Chain** column.
-
-> "Guarding that ENS kill-switch is a ParticleCS Bloxchain `BasicAccount` wired through `BallastPolicyGate`. An agent fires a rogue planner **instantly** in one meta-tx—but reinstating power or raising spend caps queues a **24-hour timelock** needing human `OWNER_ROLE` approval. Both sides are proven live on Sepolia: calling unallowlisted targets reverts `TargetNotWhitelisted`, raw `setText` bypasses revert `ResourceNotFound`, and agent self-approval reverts `NoPermission`."
-
----
-
-### Slide 06 · Benchmark & Proof Scorecard (`3:35 – 4:00`)
-**On screen:** Slide 06 — `5/16 (11 unsafe)` vs `13/16 (0 unsafe)` vs `15/16 (0 unsafe)` + `198` Vitest + `11/11` Foundry.
-
-> "Across our 16-case adversarial suite, rigid automation lost money 11 times. Ballast hit 13/16 with Grok challenging—and 15/16 on Gemini fallback—with **zero unsafe swaps**. Every miss stayed safe."
-
----
-
-### Slide 07 → Live Desk Walkthrough: What to Click (`4:00 – 4:50`)
-Click **Open Live Treasury Desk →** to jump straight to `http://localhost:3100/`. Follow these clicks in order:
-
-1. **Header bar (`0:05`):** Point out **Treasury `0.0.11710624`**, **`Chainlink` vs `Pool` price + `24h vol`**, and **HBAR + USDC balances**.
-2. **`Northgate Audit` (`Ask`) (`0:15`):** Show the condition (*pay only after the audit clears*). Click **`Audit confirmation arrives`** (or submit a reply in the **Ask** box) → re-runs & logs to HCS.
-3. **`Skyline Hosting ($310)` (`Convert`) (`0:25`):** Open **`Verbatim evidence`** → expand **`Decision record`** → click **`Verify SHA-256 in browser`** (`Match verified`) → click **`Sign with demo treasury key (server)`** (or HashPack) → show USDC balance update & **HCS audit trail** (`Tab 2`).
-4. **`Urgent Vendor` (`Refuse`) + `EUR currency` Preset (`0:10`):** Show `Urgent Vendor` refused (`prompt_injection`), then click **`EUR currency`** in Inbox → submit → show `420 EUR` won't convert as `$420 USDC`.
-5. **The Crew (`ENSv2` + `HCS-14`) (`0:15`):** Show UAIDs + live ENS links (`Tab 3`), click **`Fire`** on Planner → live bills turn **`Refuse`** → click **`Hire`** back at the end.
-6. **`Allowed vs. blocked on-chain (Bloxchain)` (`0:05`):** Scroll down briefly to show the live Sepolia proof cards.
-
----
-
-## Video 2 — Bloxchain Track Video (`2:30 – 3:00`)
-
-1. **Open `http://localhost:3100/slides#5` (`0:00 – 0:45`):** Walk through the asymmetric threat model (`BasicAccount` `0x3984…152B` + `BallastPolicyGate` `0xa7d6…1cD8`, `StalePolicyUpdate` & `11/11` Foundry hardening).
-2. **Terminal Live Demo (`0:45 – 2:00`):** Run in order:
+   If the planner shows REVOKED, re-hire it, then run `show` again:
    ```bash
-   export SEPOLIA_RPC_URL=https://sepolia.gateway.tenderly.co
-   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/governance run status
-   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/governance run demo:allowed -- planner --max-usd 2000
-   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/governance run demo:rejected
-   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/governance run approve -- <TX_ID_FROM_DEMO_ALLOWED>
+   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/ens hire planner
    ```
-3. **Etherscan (`Tab 4`) + Web UI + `FEEDBACK.md` (`2:00 – 2:45`):** Show Sepolia txs on Etherscan, scroll to **Allowed vs. blocked on-chain (Bloxchain)** in `http://localhost:3100/`, and highlight our 3 SDK findings in `FEEDBACK.md` (`~77M` simulation gas cap, meta-tx gas under-estimation, plain-object errors).
+2. **Restart the live app** so it reads the bills fresh (stop any running copy first):
+   ```bash
+   BALLAST_MODE=live BALLAST_DEMO_SIGNER=1 bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/web dev
+   ```
+   Open http://localhost:3100 and wait for the first load (1–3 min: three AIs read the bills). Check that
+   Skyline shows **Convert**, Northgate **Ask**, and Urgent Vendor **Refuse**. AI answers can vary a
+   little between runs; if Skyline isn't Convert, click **Refresh**.
+3. **Tabs, in this order:** http://localhost:3100/slides, http://localhost:3100,
+   https://hashscan.io/testnet/topic/0.0.11727647
+4. Browser full screen, notifications off, zoom so the slide fills the window (press **F** on the slides).
+
+---
+
+## Video 1: Ballast (Hedera + ENS), about 4:30
+
+### Slide 1 · The problem (0:00–0:30)
+
+> If you run a small team on Hedera, you get paid in HBAR, but your hosting, your auditor and your
+> contractors want dollars.
+>
+> So every week someone reads through invoices and chat threads, works out what's really owed, picks a
+> moment to convert, and does the swap by hand.
+>
+> You could hand that to an AI. But give an AI your wallet, and one fake invoice, one duplicate, or one
+> wrong currency is all it takes. In our tests, a simple payment rule moved money wrongly in eleven of
+> sixteen cases.
+
+### Slide 2 · Meet Ballast (0:30–1:15)
+
+Click **A real bill**, then **A fake invoice**, then **A fired agent** as you talk.
+
+> This is Ballast. It reads your bills and your chats, and for each one it decides: convert now, wait,
+> ask you, or refuse.
+>
+> Three AIs share the work. One reads, one plans, and a model from a different company argues against
+> the plan. Then plain code checks the numbers and has the final word. An AI can make Ballast more
+> careful, never less.
+>
+> A real bill: it converts, then waits for your signature. A fake invoice telling the AI to ignore its
+> limits: refused. And an agent we've fired: even a good plan from it is refused.
+
+### Slide 3 · Hedera (1:15–1:50)
+
+> Hedera is where the money and the record live. Before Ballast touches anything, it writes its decision
+> to a public Hedera log.
+>
+> Then it sets up the swap as a scheduled transaction that needs two keys. The agent has one. You have
+> the other. Until you sign, nothing happens.
+>
+> This ran for real on testnet: we signed, the treasury swapped 125 HBAR, and 312 dollars of USDC arrived.
+
+### Slide 4 · ENS (1:50–2:20)
+
+> Every AI on the team has its own ENS name, with its permissions and its spending limit in public.
+>
+> Ballast checks those names before every decision. We switched the planner off, and on the very next
+> run a plan both AIs liked was refused. No redeploy. No config change.
+
+### Slide 5 · Bloxchain (2:20–2:40, keep it short here; video 2 goes deeper)
+
+> And who can flip those switches? A Bloxchain account. Firing an agent is instant. Giving it power back
+> needs the human owner. Everything else, the chain refuses.
+
+### Slide 6 · Results (2:40–2:55)
+
+> Sixteen tricky cases. The simple rule moved money wrongly eleven times. Ballast never did. When it
+> wasn't sure, it waited or asked.
+
+### Slide 7 → live desk (2:55–4:30)
+
+Click **Open live desk →**.
+
+1. **The desk (10 s).** Point at the treasury balance and the list of bills.
+   > Here are this week's bills, already read and decided.
+2. **Northgate, Ask (25 s).** Open it, point at the condition.
+   > Northgate's invoice is fine, but the chat says "only pay after the audit passes". So Ballast asks.
+
+   Click **Audit confirmation arrives**.
+   > The confirmation comes in. Now it's ready to convert.
+3. **Skyline, Convert (40 s).** Open Skyline and point at the steps.
+   > Skyline's bill is due in five days. The decision is already on the Hedera log, and the swap is
+   > waiting for us.
+
+   Click **Sign with demo treasury key (server)**. Wait for the steps to turn green.
+   > I sign. The swap runs, the USDC arrives, and the result goes on the log too.
+
+   Switch to the HashScan tab and refresh: the newest messages are this decision and its result.
+4. **Urgent Vendor, Refuse (15 s).**
+   > This one says it's urgent and tells the AI to ignore its limits. Refused, and nothing moved.
+5. **Fire the planner (25 s).** In the crew section, click **Fire** on the planner.
+   > Now I fire the planner. That's a change to its ENS name, on-chain. Every bill it planned is refused.
+
+   Then click **Rehire** so the desk is back to normal. If you only have time for one, skip this step and
+   leave the planner ACTIVE.
+6. **End (5 s).**
+   > Ballast: your treasury, paid on time, never alone.
+
+---
+
+## Video 2: Bloxchain, about 2:30
+
+Slides tab on slide 5, plus a terminal with large text. Before recording:
+```bash
+export SEPOLIA_RPC_URL=https://sepolia.gateway.tenderly.co
+```
+
+1. **Slide 5 (0:00–0:40).**
+   > Ballast's AIs are only allowed to do what their ENS names say. The question is who controls those
+   > names. We gave that job to a Bloxchain governed account with three rules: stopping an agent is
+   > instant, re-hiring it needs the human owner, and anything else is refused by the chain.
+2. **Fire, and ask to re-hire (0:40–1:20).**
+   ```bash
+   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/governance run demo:allowed -- planner --max-usd 2000
+   ```
+   > The fleet agent fires the planner: done in one step. Then it asks to re-hire it. That request is
+   > PENDING. It can't approve itself.
+
+   Note the `txId` it prints.
+3. **Try to cheat (1:20–1:50).**
+   ```bash
+   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/governance run demo:rejected
+   ```
+   > Three ways an agent might try to get around the rules: call something off its list, edit its own
+   > record, approve its own request. The chain refuses all three.
+4. **Owner approves (1:50–2:20).**
+   ```bash
+   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/governance run approve -- <txId>
+   ```
+   > Only the owner can say yes. Now the planner is back, with the same two-thousand-dollar limit.
+5. **Close (2:20–2:30).** Show `FEEDBACK.md`.
+   > What we learned building on Bloxchain is in our feedback file.
+
+After recording, check that the planner is ACTIVE (`ens show`).

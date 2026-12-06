@@ -158,7 +158,7 @@ LLM output varies between runs. Every miss and the models that answered:
 - **ENS:** `ballast.eth` on Sepolia (ENSv2); each agent is a subname with its own Permissioned Resolver, ENSIP-26 (`endpoints`) / ENSIP-28 (`ownedAccounts`) verification, fresh signature checks, and a `ballast.status` policy the executor obeys live.
 - **Bloxchain:** Governed account on Sepolia owns the planner's ENS policy through `BallastPolicyGate`: fire is instant, rehire is held for the human owner (`24h` timelock), everything else is rejected on-chain (below) and surfaced alongside allowed transitions in the web UI.
 
-**Partner-prize pitch deck:** [docs/slides.html](docs/slides.html) ([Markdown version](docs/SLIDES.md)).
+**Pitch deck:** run the app and open `/slides` (Save PDF exports it). Recording script: [docs/SCRIPT.md](docs/SCRIPT.md).
 
 ### Live on Sepolia (2026-12-05)
 

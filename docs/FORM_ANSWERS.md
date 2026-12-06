@@ -8,7 +8,7 @@
 |---|---|
 | Repo | https://github.com/roshan-zirconlabs/ballast |
 | Live demo | https://ballast-treasury.vercel.app |
-| Pitch deck / Slides | `docs/slides.html` (open in browser → Save PDF) · `docs/SLIDES.md` |
+| Pitch deck / Slides | `/slides` in the app (7 slides; **Save PDF** button exports it) |
 | Video (Hedera) | VIDEO_LINK_HEDERA |
 | Video (Bloxchain) | VIDEO_LINK_BLOXCHAIN |
 | Prizes | Hedera "Smartest DeFi Agent"; ENS "Best Integration of AI Agents with ENSv2"; ParticleCS "Bloxchain" |

@@ -82,17 +82,17 @@ export const VERIFIED_PROOFS = {
     rejected: [
       {
         code: 'TargetNotWhitelisted',
-        desc: 'Non-allowlisted target rejected on-chain',
+        desc: 'Agent calls a contract not on its list',
         href: `${SEPOLIA_SCAN}/tx/0xb2c18f7a3af27844b4c14f0da8d0888c91b939862980f4d3479095607290c152`,
       },
       {
         code: 'ResourceNotFound',
-        desc: 'Raw setText(bytes,string,string) blocked',
+        desc: 'Agent edits its own ENS record directly',
         href: `${SEPOLIA_SCAN}/tx/0x505e1dee5ca4c3ef31b0c185426ed4df2e4efac6274b4260a8110e32bbbe7054`,
       },
       {
         code: 'NoPermission',
-        desc: 'Agent self-approval rejected on-chain',
+        desc: 'Agent approves its own request',
         href: `${SEPOLIA_SCAN}/tx/0x07c4406fe0976eef66cdc8f30ce5c67410f4cd28daef803c42461d48c1ff1290`,
       },
     ],
