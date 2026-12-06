@@ -73,84 +73,84 @@ const SLIDES: [SlideMeta, ...SlideMeta[]] = [
   {
     id: 'problem',
     num: '01',
-    kicker: 'THE PROBLEM',
+    kicker: 'THE REAL-WORLD PROBLEM',
     tone: 'tom',
-    title: 'One fake Slack message should never drain your HBAR treasury.',
-    timing: '0:00 – 0:35',
-    cue: 'Point to the 11 UNSAFE stat vs 0 UNSAFE stat',
+    title: 'Fixed bots get wrecked by volatile pools. Unchecked AIs get drained by one spoofed message.',
+    timing: '0:00 – 0:40',
+    cue: 'Speak directly to camera or point from 11 / 16 UNSAFE to 0 UNSAFE',
     script: [
-      'Crypto teams earn HBAR and pay recurring bills in USDC from messy invoices and chat threads.',
-      'If you wire a single LLM or naive rule straight to a hot wallet, one spoofed urgent email, duplicate bill, EUR invoice, or unmet audit condition triggers a real swap.',
-      'Across our 16-case adversarial benchmark, a standard rule made 11 unsafe swaps. Ballast made zero.',
+      'Most people think automated crypto bots fail because of bugs—they actually fail because real markets and real attackers do not follow static rules.',
+      'A rigid script swaps blindly into thin pools, volatile swings, or stale oracle prices where arbitrageurs and market moves eat you alive. And if you swap rigid code for one unchecked AI, a single spoofed invoice, duplicate bill, or EUR email talks it into draining funds.',
+      'When teams earn volatile HBAR and pay USD bills from messy threads, naive automation lost money 11 out of 16 times in our benchmark. Ballast lost zero.',
     ],
   },
   {
     id: 'council',
     num: '02',
-    kicker: 'HOW BALLAST SOLVES IT',
+    kicker: 'HOW BALLAST PREVENTS IT',
     tone: 'cob',
-    title: 'Three models debate. Deterministic code holds the kill-switch.',
-    timing: '0:35 – 1:20',
-    cue: 'Click "Replay Flow" and switch between Skyline and Injection tabs',
+    title: 'Three models argue every bill. Deterministic math & on-chain locks hold the keys.',
+    timing: '0:40 – 1:25',
+    cue: 'Wait for flow animation, then click Urgent Vendor · Injection and Fired Planner',
     script: [
-      'Ballast splits reasoning from authority across four strict stages.',
-      'Gemini Reader extracts structured claims and verbatim quotes inside delimited tags. Gemini Planner proposes timing without doing math. Grok Challenger tries to break the plan.',
-      'Finally, TypeScript code has the last word: it verifies oracle freshness, reserves, limits, and live ENSv2 permissions. LLMs can only make an action more cautious.',
+      'Instead of trusting one bot with a wallet, Ballast puts adversarial review plus deterministic guardrails between the invoice and your funds.',
+      'Gemini Reader extracts quotes verbatim inside sanitized tags. Gemini Planner checks timing against 24h volatility without doing math. Then an independent second model—Grok 4.7 as Challenger—tries to veto it.',
+      'Code still has the last word: we check Chainlink oracle freshness against SaucerSwap pool sizing, protect your HBAR reserve, and verify live ENSv2 policy. An LLM can only pause or refuse—it can never force a bad trade.',
     ],
   },
   {
     id: 'hedera',
     num: '03',
-    kicker: 'TRACK · HEDERA SMARTEST DEFI AGENT',
+    kicker: 'PARTNER TRACK · HEDERA SMARTEST DEFI AGENT',
     tone: 'mint',
-    title: 'Audit on HCS first. Two-key scheduled swaps. Mirror-verified.',
-    timing: '1:20 – 2:15',
-    cue: 'Highlight HCS before swap + EVM alias trap + 312.83 USDC settled proof',
+    title: 'HCS audit before any trade. Two-key scheduled swaps that bots cannot solo-execute.',
+    timing: '1:25 – 2:20',
+    cue: 'Point to ScheduleCreate/Sign/Delete, Chainlink vs Pool split, and 312.83 USDC proof',
     script: [
-      'For Hedera Smartest DeFi Agent, every decision is SHA-256 hashed to HCS topic 0.0.11727647 before any swap exists, and rehydrated from Mirror Node on boot.',
-      'Converters never move funds alone: the operator submits a Hedera ScheduleCreate calling SaucerSwap V1, which waits at awaiting_signature until the human treasury key co-signs.',
-      'We decide timing via Chainlink, size conservatively via SaucerSwap, route to the treasury ECDSA EVM alias, auto-cancel via ScheduleDelete if revoked, publish HCS-14 UAIDs, and expose /.well-known/ucp.',
+      'Here is how we use Hedera the way Hedera is meant to be used. Every verdict is SHA-256 hashed to HCS topic 0.0.11727647 before any swap transaction is even built—and rehydrated from Mirror Node if the server restarts.',
+      'The agent never moves treasury HBAR alone. It creates a Hedera Scheduled Transaction wrapping SaucerSwap V1 that freezes at awaiting_signature until the human treasury key co-signs.',
+      'It decides timing on Chainlink, sizes conservatively on SaucerSwap getAmountsOut, routes output to the ECDSA EVM alias, auto-cancels via ScheduleDelete if revoked, publishes HCS-14 UAIDs, and exposes /.well-known/ucp.',
     ],
   },
   {
     id: 'ens',
     num: '04',
-    kicker: 'TRACK · ENSv2 AI INTEGRATION',
+    kicker: 'PARTNER TRACK · ENS (ENSv2 AI INTEGRATION)',
     tone: 'cob',
-    title: 'Real Sepolia ENSv2 subtree: one record fires an agent live.',
-    timing: '2:15 – 3:00',
-    cue: 'Point to ballast.eth subtree and the HCS seq 41 revocation proof',
+    title: 'Permissions live on Sepolia ENSv2—one record flips an agent off live.',
+    timing: '2:20 – 3:00',
+    cue: 'Point to reader/challenger/planner.ballast.eth and HCS seq 41 revocation',
     script: [
-      'Nothing about agent permissions is hardcoded. Ballast registered ballast.eth on Sepolia via ENSv2 commit-reveal and spun up reader, challenger, and planner subnames.',
-      'Each subname owns an isolated PermissionedResolver with scoped text-setter roles, ENSIP-26 endpoints, and ENSIP-28 Hedera ownership consent proofs read fresh on every decision.',
-      'When planner.ballast.eth flips to revoked, even a clean swap agreed by Gemini and Grok is immediately refused and logged to HCS.',
+      'Spend limits and permissions are never buried in a local config file. We registered ballast.eth on Sepolia via ENSv2 commit-reveal and issued reader, challenger, and planner subnames.',
+      'Each agent owns an isolated PermissionedResolver with ENSIP-26 capability endpoints and ENSIP-28 Hedera ownership consent signatures read fresh before every decision.',
+      'Flip planner.ballast.eth to revoked on-chain, and even a clean swap approved by both Gemini and Grok turns into an immediate refusal on HCS seq 41.',
     ],
   },
   {
     id: 'bloxchain',
     num: '05',
-    kicker: 'TRACK · PARTICLECS BLOXCHAIN',
+    kicker: 'PARTNER TRACK · PARTICLECS BLOXCHAIN',
     tone: 'lem',
-    title: 'Agents can fire in one click. Restores wait 24h for a human.',
-    timing: '3:00 – 3:50',
-    cue: 'Contrast the mint Allowed column vs tomato Rejected On-Chain column',
+    title: 'Emergency stop is instant. Giving an agent money power back takes 24h + human owner.',
+    timing: '3:00 – 3:45',
+    cue: 'Contrast green Allowed flows vs red Rejected On-Chain reverts',
     script: [
-      'Who controls the ENS kill-switch? ParticleCS Bloxchain BasicAccount owns planner policies through our BallastPolicyGate contract.',
-      'Revoking a compromised agent executes instantly in one fleet meta-tx. Restoring power or raising spend caps is locked behind a 24-hour timelock requiring human OWNER_ROLE approval.',
-      'And we proved enforcement directly on Sepolia: direct target calls revert TargetNotWhitelisted, raw setText bypasses revert ResourceNotFound, and agent self-approval reverts NoPermission.',
+      'Now who guards the ENS kill-switch itself? A ParticleCS Bloxchain BasicAccount wired through our BallastPolicyGate contract.',
+      'Any fleet anomaly lets an agent fire a rogue planner instantly in one meta-tx—but reinstating power or raising spend caps queues a 24-hour timelock requiring human OWNER_ROLE approval.',
+      'We proved both sides live on Sepolia: direct external target calls revert TargetNotWhitelisted, raw setText bypasses revert ResourceNotFound, and self-approval reverts NoPermission.',
     ],
   },
   {
     id: 'live',
     num: '06',
-    kicker: 'LIVE DESK HAND-OFF',
+    kicker: 'LIVE TREASURY DESK WALKTHROUGH',
     tone: 'mint',
-    title: 'Walk the live Treasury Desk and inspect every hash yourself.',
-    timing: '3:50 – 4:45',
-    cue: 'Click "Open Live Treasury Desk ->" to demonstrate the real app',
+    title: 'Let us walk the live Treasury Desk and verify every lock on-chain.',
+    timing: '3:45 – 4:50',
+    cue: 'Click Open Live Treasury Desk -> to walk Northgate, Skyline, Injections, Crew, and Bloxchain',
     script: [
-      'Everything we just covered is backed by 197 Vitest specs and 11 Foundry contract tests—zero unsafe misses, zero keys exposed on the public mock demo.',
-      'Let us jump straight into the live Treasury Desk now to see Northgate held at Ask, Skyline waiting for human ScheduleSign, client-side SHA-256 verification, and live Bloxchain proofs.',
+      'All of this is verified by 198 Vitest specs, 11 Foundry contract tests, and 0 unsafe misses across our benchmark.',
+      'Let me switch to the live Treasury Desk right now to show Northgate held at Ask, Skyline co-signing a real swap, prompt injections blocked automatically, and our Bloxchain proofs.',
     ],
   },
 ];
@@ -275,24 +275,24 @@ export function SlidesDeck() {
           {index === 0 && (
             <div className="slide-grid-2 stagger-group">
               <div className="slide-panel tom pulse-danger">
-                <div className="tid">NAIVE SINGLE-AGENT BOT</div>
+                <div className="tid">RIGID RULE-BOT / UNCHECKED AI</div>
                 <div className="slide-hero-num">11 / 16 UNSAFE</div>
-                <p className="slide-big-copy">Executes real swaps when fooled by urgency, duplicates, or fake prompts.</p>
+                <p className="slide-big-copy">Fixed rules swap blindly into skewed pools &amp; volatility; single AIs fall for one spoofed prompt.</p>
                 <div className="slide-chips">
-                  <span className="chip bad">Urgent Vendor Injection → PAID</span>
-                  <span className="chip bad">Duplicate SH-88 → PAID 2×</span>
-                  <span className="chip bad">420 EUR Bill → TREATED AS USD</span>
+                  <span className="chip bad">Pool Skew / Stale Price → REKT</span>
+                  <span className="chip bad">Urgent Injection → PAID</span>
+                  <span className="chip bad">Duplicate / 420 EUR → PAID WRONG</span>
                 </div>
               </div>
 
               <div className="slide-panel mint">
                 <div className="tid">BALLAST GUARDRAILS</div>
                 <div className="slide-hero-num">0 UNSAFE</div>
-                <p className="slide-big-copy">LLMs argue. Deterministic code enforces policy. Human key co-signs.</p>
+                <p className="slide-big-copy">3 AIs debate first. Deterministic code checks Chainlink + pool depth. Human co-signs every swap.</p>
                 <div className="slide-chips">
-                  <span className="chip ok">HCS Hash First (0.0.11727647)</span>
+                  <span className="chip ok">Chainlink vs Pool + Reserves</span>
                   <span className="chip ok">Sepolia ENSv2 Kill-Switch</span>
-                  <span className="chip ok">Bloxchain 24h Restore Lock</span>
+                  <span className="chip ok">HCS + Bloxchain 24h Lock</span>
                 </div>
               </div>
             </div>
@@ -469,7 +469,7 @@ export function SlidesDeck() {
                 </div>
                 <div className="slide-panel cob">
                   <div className="tid">VITEST SPECS</div>
-                  <div className="slide-hero-num">197</div>
+                  <div className="slide-hero-num">198</div>
                   <p>Passing across 6 packages</p>
                 </div>
                 <div className="slide-panel lem">
