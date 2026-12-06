@@ -1,61 +1,101 @@
-# Ballast — Recording & Live Demo Presenter Script
+# Ballast — Founder Recording Script & Live Demo Playbook
 
-Use `/slides` (or `/demo`) inside the app (`http://localhost:3100/slides`) while recording. Press **`S`** inside `/slides` to toggle the built-in teleprompter per slide, **`←`/`→`** to advance, **`F`** for fullscreen, and click **Open Live Treasury Desk →** on Slide 6 (or use **← Live Desk** in the header) to switch straight into `/`.
-
-> **Before hitting Record:** make sure `planner.ballast.eth` is `ACTIVE` (`pnpm --filter @ballast/ens show`) before starting the live app; fire it mid-demo to prove the kill-switch live, and reinstate it at the end.
+Open **`http://localhost:3100/slides`** (or `/demo`) to present, press **`S`** anytime for on-screen cue cards, **`←` / `→`** to advance, **`F`** for fullscreen, and click **Open Live Treasury Desk →** on Slide 6 to transition straight into `/`.
 
 ---
 
-## Video 1 — Hedera & Partner Overview (`≤ 4:45`)
+## Before You Hit Record (2-Min Pre-Flight)
 
-### Slide 1 · The Problem (`0:00 – 0:35`)
-**Show:** Slide 1 (`http://localhost:3100/slides`) — point at `11 / 16 UNSAFE` vs `0 UNSAFE`.
-
-> "Small crypto teams earn treasury revenue in volatile HBAR while owing bills in USDC. Today those bills arrive across messy PDFs, emails, and Slack threads. If you connect a single AI agent or rule directly to a wallet, one prompt injection, one duplicate invoice, or one foreign-currency bill triggers an unintended swap. Across 16 adversarial test cases, a simple rule made **11 unsafe misses**—moving money wrongly 11 times. Ballast made **zero**."
-
----
-
-### Slide 2 · Multi-Agent Council + Deterministic Gate (`0:35 – 1:20`)
-**Show:** Slide 2 — wait for flow animation (`Reader → Planner → Challenger → Code`), then click **Urgent Vendor · Injection** and **Fired Planner (ENSv2)**.
-
-> "Ballast separates reasoning from authority across four steps. First, Gemini Reader extracts obligations using verbatim quotes inside sanitized document tags—flagging duplicates, currencies, and injections. Next, Gemini Planner checks due dates and volatility without touching arithmetic. Third, an independent model—Grok 4.7 as Challenger—tries to veto the plan. Finally, deterministic TypeScript code computes sizing, oracle freshness, reserves, and live ENSv2 policy. An LLM can **only** make a decision more cautious—even if all three models fail, code enforces hard refusals."
-
----
-
-### Slide 3 · Hedera Track — Smartest DeFi Agent (`1:20 – 2:15`)
-**Show:** Slide 3 — point at the 3 cards (`SHA-256 → HCS`, `ScheduleCreate/Sign/Delete`, `Oracle + Pool + ECDSA EVM Alias`) and bottom proof bar (`312.83 USDC` / `/.well-known/ucp`).
-
-> "On Hedera, Ballast implements safety from discovery to settlement. Before any swap is scheduled, the canonical decision is SHA-256 hashed to HCS topic `0.0.11727647` and rehydrated via Mirror Node on restart. For swaps, our agent submits a Hedera `ScheduleCreate` wrapping SaucerSwap V1—it stays frozen at `awaiting_signature` until a human co-signs with `ScheduleSign`. We use Chainlink HBAR/USD to decide timing, SaucerSwap `getAmountsOut` to size slippage safely, send output to the treasury's ECDSA EVM alias instead of long-zero, auto-cancel via `ScheduleDelete` if revoked, publish HCS-14 UAIDs, and expose capabilities at `/.well-known/ucp`."
+1. **Make sure `planner.ballast.eth` is `ACTIVE` on Sepolia** *(it was left `REVOKED` earlier)*:
+   ```bash
+   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/ens hire planner
+   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/ens show
+   ```
+   Confirm `planner.ballast.eth: ACTIVE` (`maxUsdPerPlan: 2000`).
+2. **Verify the live local app is running (`http://localhost:3100`):**
+   If you just re-hired the planner, click **Refresh** in the top bar on `http://localhost:3100/` (or restart the server with `BALLAST_MODE=live BALLAST_DEMO_SIGNER=1 bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/web dev`) so Skyline shows `convert` again.
+3. **Open 4 browser tabs side-by-side:**
+   - Tab 1: `http://localhost:3100/slides` (start recording here!)
+   - Tab 2: `https://hashscan.io/testnet/topic/0.0.11727647`
+   - Tab 3: `https://sepolia.app.ens.domains/planner.ballast.eth`
+   - Tab 4: `https://sepolia.etherscan.io/address/0x3984D5EA05883df7b1C0Dd3DD290632F5072152B`
 
 ---
 
-### Slide 4 · ENSv2 Track — Live Sepolia Policy Kill-Switch (`2:15 – 2:55`)
-**Show:** Slide 4 — point at `ballast.eth` subtree (`reader`, `challenger`, `planner`) and `HCS seq 41`.
+## Video 1 — Main + Hedera + ENSv2 Demo (`≤ 4:50`)
 
-> "Nothing about permissions is hardcoded. Ballast registered `ballast.eth` on Sepolia via ENSv2 commit-reveal and issued subnames for Reader, Challenger, and Planner—each with its own `PermissionedResolver`, ENSIP-26 endpoints, and ENSIP-28 Hedera ownership consent. The executor reads those ENS text records fresh on every run: flipping `planner.ballast.eth` to `revoked` turns valid swaps into immediate refusals."
+### Slide 1 · The Real-World Problem (`0:00 – 0:40`)
+**On screen:** Slide 1 (`/slides`) — point at **`11 / 16 UNSAFE`** vs **`0 UNSAFE`**.
 
----
-
-### Slide 5 · Bloxchain Track — Allowed vs. Rejected Governance (`2:55 – 3:30`)
-**Show:** Slide 5 — sweep cursor from mint `Allowed` column to tomato `Rejected On-Chain` column.
-
-> "Controlling that ENS kill-switch is a ParticleCS Bloxchain governed `BasicAccount` wired to our `BallastPolicyGate` contract. A fleet agent can revoke a rogue planner **instantly** in one meta-transaction, while reinstating or raising spend caps waits behind a **24-hour timelock** requiring human `OWNER_ROLE` approval. And we proved bypasses revert on-chain: unallowlisted targets hit `TargetNotWhitelisted`, raw `setText` calls hit `ResourceNotFound`, and agent self-approvals hit `NoPermission`."
-
----
-
-### Slide 6 → Live Treasury Desk Walkthrough (`3:30 – 4:45`)
-**Action:** Click **Open Live Treasury Desk →** to transition seamlessly into `http://localhost:3100/`.
-
-1. **Header (`0:05`):** Point out live Treasury `0.0.11710624`, Chainlink vs Pool price, `24h` volatility, HBAR + USDC balance.
-2. **Northgate `Ask` (`0:15`):** Show how Northgate stops at **Ask** because of an audit condition, then click **Audit confirmation arrives** (or type confirmation in the inline Ask box) → re-evaluates & hashes decision to HCS.
-3. **Skyline `Convert` & Co-sign (`0:30`):** Open `Verbatim evidence`, expand `Decision record` and click **Verify SHA-256 in browser** (`Match verified`), then co-sign the scheduled swap (`ScheduleSign` / demo treasury signer) → watch Hedera Mirror Node confirm `USDC` arrival and log result to HCS.
-4. **Refusals + ENS Kill-Switch (`0:20`):** Briefly click `Duplicate` & `Urgent Vendor` (**Refuse**), scroll to **Crew** to show `HCS-14` UAIDs + live ENS status, fire Planner → watch valid bills immediately turn into **Refuse** (and re-hire afterward!).
-5. **Bloxchain & Eval Footer (`0:10`):** Show **Allowed vs. blocked on-chain (Bloxchain)** proofs and **`13/16` (`0 unsafe`) vs `5/16` (`11 unsafe`)**.
+> "Most people think automated trading and treasury bots lose money because of a typo in the code. They actually fail because real markets and real attackers don't follow fixed rules.
+>
+> If you hook a static `if/else` bot up to a wallet, it swaps blindly into thin pools, volatile swings, and stale prices—the exact places arbitrageurs and market moves eat you alive. And if you replace static rules with one unchecked AI agent, a single spoofed urgent email, duplicate bill, or foreign-currency invoice talks it into draining your treasury.
+>
+> When real crypto teams earn volatile HBAR and pay USD bills from Slack and emails, naive automation failed **11 out of 16 times** in our test suite. **Ballast failed zero.**"
 
 ---
 
-## Video 2 — Bloxchain Track Focused (`2:30 – 3:30`)
+### Slide 2 · How Ballast Prevents It (`0:40 – 1:25`)
+**On screen:** Slide 2 — let the 4-node flow animate, then click **`Urgent Vendor · Injection`** and **`Fired Planner (ENSv2)`**.
 
-1. **Open Slide 5 (`/slides#5` or click `05` tab, `0:00 – 0:45`):** Explain why agent permissions shouldn't allow self-escalation (`BallastPolicyGate.sol` + `BasicAccount` `0x3984…152B` + gate `0xa7d6…1cD8`), instant `revokeAgent` vs. 24h timelocked `setPolicy`, and Foundry hardening (`StalePolicyUpdate`, `11/11` tests).
-2. **Terminal Live Run (`0:45 – 2:00`):** Run `status`, `demo:allowed -- planner --max-usd 2000` (show instant revoke + queued restore), `demo:rejected` (show `TargetNotWhitelisted`, `ResourceNotFound`, `NoPermission`), then `approve -- <txId>` to reinstate the planner.
-3. **Etherscan & Desk Proofs (`2:00 – 2:45`):** Show Sepolia tx links and scroll to **Allowed vs. blocked on-chain (Bloxchain)** in `http://localhost:3100/` + mention `FEEDBACK.md` (`~77M` gas simulation cap, meta-tx gas estimation, plain-object errors).
+> "Here is how we prevent both failure modes. Ballast never lets one model or one script touch the wallet. Every bill goes through a 4-stage pipeline:
+> 1. **Gemini Reader** extracts claims *only* if backed by verbatim quotes inside sanitized document delimiters.
+> 2. **Gemini Planner** weighs the due date against 24h market volatility—with zero math power.
+> 3. **Grok 4.7 Challenger** takes the opposite side and tries to veto the plan.
+> 4. **Deterministic TypeScript code** has the final word: it checks Chainlink oracle freshness against SaucerSwap pool depth, enforces reserve floors and spend caps, and reads live ENSv2 policy. An AI can only make Ballast more cautious—it can never force a bad trade."
+
+---
+
+### Slide 3 · Hedera Partner Track — *Smartest DeFi Agent* (`1:25 – 2:20`)
+**On screen:** Slide 3 — point to HCS, Scheduled Swap lock, Chainlink/Pool split, and `312.83 USDC` proof.
+
+> "On Hedera, we built three safety layers from discovery to settlement.
+> First, every decision JSON is SHA-256 hashed to HCS topic `0.0.11727647` **before** a swap exists, and rehydrated from Mirror Node on boot.
+> Second, the agent's key never drains the treasury: converts create a Hedera Scheduled Transaction (`ScheduleCreate`) calling SaucerSwap V1 that sits frozen at `awaiting_signature` until a human co-signs (`ScheduleSign`).
+> Third, we decide timing using Chainlink, size safely using SaucerSwap `getAmountsOut`, route swap output to the treasury's ECDSA EVM alias so transfers don't revert, auto-cancel open schedules with `ScheduleDelete` if an agent is revoked, publish HCS-14 UAIDs, and expose capabilities at `/.well-known/ucp`."
+
+---
+
+### Slide 4 · ENS Partner Track — *Best Integration with ENSv2* (`2:20 – 3:00`)
+**On screen:** Slide 4 — point to `ballast.eth` subtree and `HCS seq 41`.
+
+> "Nothing about permissions is hardcoded in env files. We registered `ballast.eth` on Sepolia via ENSv2 commit-reveal and issued `reader`, `challenger`, and `planner` subnames. Each agent owns an isolated `PermissionedResolver` with ENSIP-26 endpoints and ENSIP-28 Hedera ownership consent signatures—checked fresh on every run. Flipping `planner.ballast.eth` to `revoked` turns even a clean swap agreed by Gemini and Grok into an instant refusal."
+
+---
+
+### Slide 5 · ParticleCS Bloxchain Track (`3:00 – 3:45`)
+**On screen:** Slide 5 — sweep cursor from green **Allowed** column to red **Rejected On-Chain** column.
+
+> "And what protects the ENS kill-switch? A ParticleCS Bloxchain `BasicAccount` wired through our custom `BallastPolicyGate` contract. If something goes wrong, an agent can revoke a compromised planner **instantly** in one meta-tx—but reinstating power or raising spend caps queues a **24-hour timelock** requiring explicit human `OWNER_ROLE` approval. Both sides are proven live on Sepolia: calling external targets reverts `TargetNotWhitelisted`, bypassing the gate via raw `setText` reverts `ResourceNotFound`, and agent self-approval reverts `NoPermission`."
+
+---
+
+### Slide 6 → Live Desk Walkthrough: What to Click & Show (`3:45 – 4:50`)
+Click **Open Live Treasury Desk →** to jump straight to `http://localhost:3100/`. Follow these clicks in order:
+
+1. **Header bar (`0:05`):** Point out live **Treasury `0.0.11710624`**, **`Chainlink` vs `Pool` prices + `24h vol`**, and **HBAR + USDC balances**. Explain how exposing both prices stops hidden pool-skew losses.
+2. **Click `Northgate Audit` (`Ask`) (`0:20`):** Show the extracted quote (*pay only after the audit clears*). Click **Audit confirmation arrives** (or type a quick confirmation in the interactive **Ask** input) → watch it re-run and anchor a fresh decision to HCS.
+3. **Click `Skyline Hosting ($310)` (`Convert`) (`0:35`):**
+   - Expand **`Verbatim evidence`** and **`Decision record`** → click **`Verify SHA-256 in browser`** (shows instant `Match verified`).
+   - Scroll to Execution pipeline → click **`Sign with demo treasury key (server)`** (or connect HashPack) → watch the scheduled swap execute on Hedera Testnet, USDC increase, and the result hit **HCS audit trail** (switch briefly to Tab 2 `HashScan`!).
+4. **Click `Urgent Vendor` (`Refuse`) & test `EUR currency` Inbox preset (`0:15`):**
+   - Show `Urgent Vendor` blocked as **`Refuse`** (`prompt_injection`).
+   - In **Inbox → Add a document**, click the **`EUR currency`** preset → submit → show `420 EUR` is **blocked from swapping as `$420 USDC`**.
+5. **Scroll to `The Crew` (`0:20`):** Point to the **HCS-14 UAIDs** and live Sepolia ENSv2 links (`Tab 3`). Click **Fire** on Planner → show live bills switch to **`Refuse`** immediately → then click **Hire** at the end so the desk ends `ACTIVE`!
+6. **Scroll to `Allowed vs. blocked on-chain (Bloxchain)` & Scoreboard (`0:10`):** Show the green Allowed vs red Rejected Sepolia cards and the **`13/16` (`0 unsafe`) vs `5/16` (`11 unsafe`)** bars.
+
+---
+
+## Video 2 — Bloxchain Track Video (`2:30 – 3:00`)
+
+1. **Open `http://localhost:3100/slides#5` (`0:00 – 0:45`):** Walk through the asymmetric threat model (`BasicAccount` `0x3984…152B` + `BallastPolicyGate` `0xa7d6…1cD8`, `StalePolicyUpdate` & `11/11` Foundry hardening).
+2. **Terminal Live Demo (`0:45 – 2:00`):** Run in order:
+   ```bash
+   export SEPOLIA_RPC_URL=https://sepolia.gateway.tenderly.co
+   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/governance run status
+   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/governance run demo:allowed -- planner --max-usd 2000
+   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/governance run demo:rejected
+   bash ~/.claude/skills/distributed-ai/scripts/with-keys.sh -- pnpm --filter @ballast/governance run approve -- <TX_ID_FROM_DEMO_ALLOWED>
+   ```
+   Show the instant `revokeAgent`, queued `PENDING` restore, three on-chain reverts (`TargetNotWhitelisted`, `ResourceNotFound`, `NoPermission`), and final owner `approve` putting Planner back `ACTIVE`.
+3. **Etherscan (`Tab 4`) + Web UI + `FEEDBACK.md` (`2:00 – 2:45`):** Show the Sepolia txs on Etherscan, scroll to **Allowed vs. blocked on-chain (Bloxchain)** in `http://localhost:3100/`, and highlight our 3 SDK findings in `FEEDBACK.md` (`~77M` simulation gas cap, meta-tx gas under-estimation, plain-object errors).
